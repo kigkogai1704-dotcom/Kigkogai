@@ -1419,7 +1419,15 @@ async function sendMessage() {
       : "";
 
     // ផ្ញើរូបភាពរបស់សារចុងក្រោយបំផុតត្រឹម 2 សារ (រូបភាពចាស់ពីប្រវត្តិមិនមានទេ)
-    const recent = messages.slice(-20);
+    const recentAll = messages.slice(-20);
+    const recent = [];
+    let budget = 400000;
+    for (let i = recentAll.length - 1; i >= 0; i--) {
+      const len = plainContent(recentAll[i].content).length;
+      if (recent.length && budget - len < 0) break;
+      budget -= len;
+      recent.unshift(recentAll[i]);
+    }
     const history = [];
     let imageMessagesLeft = 2;
     for (let i = recent.length - 1; i >= 0; i--) {
@@ -1438,21 +1446,32 @@ async function sendMessage() {
         "Content-Type": "application/json",
         Authorization: "Bearer " + token
       },
-      body: JSON.stringify({ messages: history, language: currentLang })
+      body: JSON.stringify({ messages: history, language: currentLang, stream: true })
     });
 
-    const result = await res.json().catch(() => ({}));
+    const isStream =
+      (res.headers.get("content-type") || "").indexOf("text/event-stream") !== -1;
 
-    if (!res.ok) {
-      const err = new Error(result.error || result.message || "HTTP " + res.status);
-      err.status = res.status;
-      throw err;
+    // 4) ទទួលចម្លើយ AI ហើយរក្សាទុក
+    let typing = Promise.resolve();
+    let aiMsg;
+    if (res.ok && isStream && res.body) {
+      // Streaming: អក្សរចេញភ្លាមៗពេល Gemini កំពុងសរសេរ
+      const replyText = await readReplyStream(res);
+      aiMsg = await insertMessage("assistant", replyText);
+      messages.push(aiMsg);
+    } else {
+      // បម្រុង: Function ចាស់ឆ្លើយជា JSON ពេញមួយដង
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(result.error || result.message || "HTTP " + res.status);
+        err.status = res.status;
+        throw err;
+      }
+      aiMsg = await insertMessage("assistant", result.reply);
+      messages.push(aiMsg);
+      typing = typeOutReply(aiMsg);
     }
-
-    // 4) រក្សាទុកចម្លើយ AI
-    const aiMsg = await insertMessage("assistant", result.reply);
-    messages.push(aiMsg);
-    const typing = typeOutReply(aiMsg);
 
     // 5) អាប់ដេតលំដាប់ការសន្ទនា
     try {
@@ -1689,6 +1708,69 @@ function graphemeEnds(text) {
     if (!joined) ends.push(pos);
   }
   return ends;
+}
+
+// អានចម្លើយជាចំណែកៗពី Function (Server-Sent Events) ហើយបង្ហាញភ្លាមៗ
+async function readReplyStream(res) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  const box = $("messages");
+
+  let buf = "";
+  let full = "";
+  let live = null;
+  let frame = 0;
+
+  function paint() {
+    frame = 0;
+    if (!live || !live.isConnected) return;
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+    let partial = full;
+    if ((partial.split("```").length - 1) % 2 === 1) partial += "\n```";
+    live.innerHTML = "";
+    renderContent(live, partial, false);
+    if (nearBottom) box.scrollTop = box.scrollHeight;
+  }
+
+  function schedulePaint() {
+    if (!frame) frame = requestAnimationFrame(paint);
+  }
+
+  function handleLine(line) {
+    if (line.indexOf("data:") !== 0) return;
+    let ev = null;
+    try { ev = JSON.parse(line.slice(5).trim()); } catch (e) { return; }
+    if (!ev) return;
+    if (ev.error) throw new Error(ev.error);
+    if (ev.t) {
+      if (!live) {
+        // ចម្លើយដំបូងមកដល់: លុបសញ្ញាវិល ហើយបង្កើតប្រអប់ចម្លើយ
+        thinking = false;
+        renderMessages();
+        live = document.createElement("div");
+        live.className = "msg assistant";
+        box.appendChild(live);
+      }
+      full += ev.t;
+      schedulePaint();
+    }
+  }
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop() || "";
+    for (let i = 0; i < lines.length; i++) handleLine(lines[i]);
+  }
+  if (buf) handleLine(buf);
+
+  if (frame) cancelAnimationFrame(frame);
+  paint();
+
+  if (!full) throw new Error(t("errorGeneric"));
+  return full;
 }
 
 // បង្ហាញចម្លើយ AI ទាក់ ៗ ដូចកំពុងសរសេរ (ចុចលើប្រអប់ដើម្បីបង្ហាញទាំងអស់ភ្លាម)
