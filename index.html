@@ -6,6 +6,15 @@
   <meta name="theme-color" content="#101426">
   <title>KigKong AI</title>
   <link rel="stylesheet" href="style.css">
+  <style>
+    /* រូបភាពភ្ជាប់ (Image attach) */
+    #attach-preview { display: flex; gap: 8px; padding: 8px 12px 0; overflow-x: auto; }
+    #attach-preview.hidden { display: none; }
+    .attach-item { position: relative; flex: 0 0 auto; }
+    .attach-item img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; display: block; }
+    .attach-remove { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: #48516d; color: #fff; font-size: 12px; line-height: 22px; }
+    #attach-btn { flex: 0 0 auto; }
+  </style>
 </head>
 <body>
 
@@ -74,7 +83,11 @@
 
       <div id="messages"></div>
 
+      <div id="attach-preview" class="hidden"></div>
+
       <div class="composer">
+        <button id="attach-btn" class="icon-btn" type="button">📎</button>
+        <input id="file-input" class="hidden" type="file" accept="image/*" multiple>
         <textarea id="message" rows="1" maxlength="4000"
           data-i18n-placeholder="placeholder"></textarea>
         <button id="send-btn" class="primary-btn">➜</button>
