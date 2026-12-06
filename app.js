@@ -815,60 +815,178 @@ function makeSmallButton(label) {
   return btn;
 }
 
-function renderCodeBlock(container, block, allBlocks, plain) {
+function langLabel(lang) {
+  const map = {
+    javascript: "JS", js: "JS", typescript: "TS", ts: "TS", python: "PY", py: "PY",
+    markdown: "MD", md: "MD", text: "TXT", txt: "TXT", yml: "YAML"
+  };
+  return map[lang] || (lang ? lang.toUpperCase() : "TXT");
+}
+
+// កាតឯកសារ (រូបតំណាង + ឈ្មោះ + ប្រភេទ) ចុចដើម្បីបើក
+function makeFileCard(title, subtitle, iconText, onClick) {
+  const card = document.createElement("button");
+  card.type = "button";
+  card.style.display = "flex";
+  card.style.alignItems = "center";
+  card.style.gap = "12px";
+  card.style.width = "100%";
+  card.style.margin = "8px 0";
+  card.style.padding = "10px 12px";
+  card.style.background = "#1c2340";
+  card.style.border = "1px solid #48516d";
+  card.style.borderRadius = "14px";
+  card.style.color = "#fff";
+  card.style.textAlign = "left";
+  card.style.cursor = "pointer";
+
+  const icon = document.createElement("div");
+  icon.textContent = iconText;
+  icon.style.flex = "0 0 44px";
+  icon.style.height = "44px";
+  icon.style.display = "flex";
+  icon.style.alignItems = "center";
+  icon.style.justifyContent = "center";
+  icon.style.background = "#2f2a63";
+  icon.style.border = "1px solid #6b5cff";
+  icon.style.borderRadius = "10px";
+  icon.style.fontWeight = "700";
+  icon.style.color = "#c9c2ff";
+
+  const info = document.createElement("div");
+  info.style.minWidth = "0";
+
+  const name = document.createElement("div");
+  name.textContent = title;
+  name.style.fontSize = "15px";
+  name.style.fontWeight = "600";
+  name.style.overflow = "hidden";
+  name.style.textOverflow = "ellipsis";
+  name.style.whiteSpace = "nowrap";
+
+  const sub = document.createElement("div");
+  sub.textContent = subtitle;
+  sub.style.fontSize = "12px";
+  sub.style.color = "#9aa3bd";
+
+  info.appendChild(name);
+  info.appendChild(sub);
+  card.appendChild(icon);
+  card.appendChild(info);
+  card.addEventListener("click", onClick);
+  return card;
+}
+
+function closeFileSheet() {
+  const old = document.getElementById("file-sheet");
+  if (old) old.remove();
+}
+
+// បើកឯកសារ: មើលកូដ + Copy / Download / Preview
+function openFileSheet(block, allBlocks) {
+  closeFileSheet();
+
   const wrap = document.createElement("div");
-  wrap.style.margin = "8px 0";
+  wrap.id = "file-sheet";
+  wrap.style.position = "fixed";
+  wrap.style.top = "0";
+  wrap.style.left = "0";
+  wrap.style.right = "0";
+  wrap.style.bottom = "0";
+  wrap.style.zIndex = "900";
+  wrap.style.background = "#101426";
+  wrap.style.display = "flex";
+  wrap.style.flexDirection = "column";
 
-  if (!plain) {
-    const bar = document.createElement("div");
-    bar.style.display = "flex";
-    bar.style.flexWrap = "wrap";
-    bar.style.alignItems = "center";
-    bar.style.justifyContent = "flex-end";
-    bar.style.gap = "6px";
-    bar.style.marginBottom = "4px";
+  const bar = document.createElement("div");
+  bar.style.display = "flex";
+  bar.style.alignItems = "center";
+  bar.style.gap = "10px";
+  bar.style.padding = "10px 12px";
+  bar.style.color = "#fff";
 
-    const label = document.createElement("span");
-    label.textContent = block.name;
-    label.style.flex = "1";
-    label.style.fontSize = "12px";
-    label.style.color = "#9aa3bd";
-    label.style.overflow = "hidden";
-    label.style.textOverflow = "ellipsis";
-    bar.appendChild(label);
+  const closeBtn = makeSmallButton("✕");
+  closeBtn.addEventListener("click", closeFileSheet);
 
-    const copyBtn = makeSmallButton("Copy");
-    copyBtn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(block.code);
-        copyBtn.textContent = "✓";
-      } catch (error) {
-        console.error("copy error:", error);
-        copyBtn.textContent = "✗";
-      }
-      setTimeout(() => { copyBtn.textContent = "Copy"; }, 1500);
-    });
-    bar.appendChild(copyBtn);
+  const title = document.createElement("span");
+  title.textContent = block.name + " · " + langLabel(block.lang);
+  title.style.flex = "1";
+  title.style.fontSize = "14px";
+  title.style.overflow = "hidden";
+  title.style.textOverflow = "ellipsis";
+  title.style.whiteSpace = "nowrap";
 
-    const dlBtn = makeSmallButton("Download");
-    dlBtn.addEventListener("click", () => downloadSingle(block));
-    bar.appendChild(dlBtn);
+  bar.appendChild(closeBtn);
+  bar.appendChild(title);
 
-    if (block.lang === "html" || block.lang === "svg") {
-      const pvBtn = makeSmallButton("Preview");
-      pvBtn.addEventListener("click", () => openPreview(block, allBlocks));
-      bar.appendChild(pvBtn);
+  const actions = document.createElement("div");
+  actions.style.display = "flex";
+  actions.style.flexWrap = "wrap";
+  actions.style.gap = "8px";
+  actions.style.padding = "0 12px 10px";
+
+  const copyBtn = makeSmallButton("Copy");
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(block.code);
+      copyBtn.textContent = "✓";
+    } catch (error) {
+      console.error("copy error:", error);
+      copyBtn.textContent = "✗";
     }
+    setTimeout(() => { copyBtn.textContent = "Copy"; }, 1500);
+  });
+  actions.appendChild(copyBtn);
 
-    wrap.appendChild(bar);
+  const dlBtn = makeSmallButton("Download");
+  dlBtn.addEventListener("click", () => downloadSingle(block));
+  actions.appendChild(dlBtn);
+
+  if (block.lang === "html" || block.lang === "svg") {
+    const pvBtn = makeSmallButton("Preview");
+    pvBtn.addEventListener("click", () => openPreview(block, allBlocks));
+    actions.appendChild(pvBtn);
   }
 
   const pre = document.createElement("pre");
+  pre.style.flex = "1";
+  pre.style.margin = "0";
+  pre.style.padding = "12px";
+  pre.style.overflow = "auto";
+  pre.style.background = "#0b0f1e";
+  pre.style.color = "#e6e9f5";
+  pre.style.fontSize = "13px";
   const codeEl = document.createElement("code");
   codeEl.textContent = block.code;
   pre.appendChild(codeEl);
+
+  wrap.appendChild(bar);
+  wrap.appendChild(actions);
   wrap.appendChild(pre);
-  container.appendChild(wrap);
+  document.body.appendChild(wrap);
+}
+
+function renderCodeBlock(container, block, allBlocks, plain) {
+  // ពេលបោះពុម្ព PDF: បង្ហាញកូដពេញ
+  if (plain) {
+    const wrap = document.createElement("div");
+    wrap.style.margin = "8px 0";
+    const pre = document.createElement("pre");
+    const codeEl = document.createElement("code");
+    codeEl.textContent = block.code;
+    pre.appendChild(codeEl);
+    wrap.appendChild(pre);
+    container.appendChild(wrap);
+    return;
+  }
+
+  const card = makeFileCard(
+    block.name,
+    "Code · " + langLabel(block.lang),
+    "</>",
+    () => openFileSheet(block, allBlocks)
+  );
+  container.appendChild(card);
 }
 
 function renderContent(container, text, plain) {
@@ -890,8 +1008,19 @@ function renderContent(container, text, plain) {
   return blocks;
 }
 
-// ប៊ូតុង PDF និង ZIP ក្រោមចម្លើយ AI
+// ប៊ូតុង PDF និងកាត ZIP ក្រោមចម្លើយ AI
 function addMessageActions(div, text, blocks) {
+  if (blocks.length >= 2) {
+    div.appendChild(
+      makeFileCard(
+        "kigkong-files.zip",
+        "ZIP · " + blocks.length + " files",
+        "ZIP",
+        () => downloadZip(blocks)
+      )
+    );
+  }
+
   const row = document.createElement("div");
   row.style.display = "flex";
   row.style.flexWrap = "wrap";
@@ -901,12 +1030,6 @@ function addMessageActions(div, text, blocks) {
   const pdfBtn = makeSmallButton("PDF");
   pdfBtn.addEventListener("click", () => printMessage(text));
   row.appendChild(pdfBtn);
-
-  if (blocks.length >= 2) {
-    const zipBtn = makeSmallButton("Download ZIP");
-    zipBtn.addEventListener("click", () => downloadZip(blocks));
-    row.appendChild(zipBtn);
-  }
   div.appendChild(row);
 }
 
