@@ -1,6 +1,6 @@
 "use strict";
 
-// KigKong AI — Main app (Auth + Chat + History + Languages + Formatting)
+// KigKong AI — Main app (Auth + Chat + History + Languages + Formatting + Images)
 
 const LANG_NAMES = {
   km: "Khmer", en: "English", zh: "Chinese",
@@ -25,7 +25,10 @@ const I18N = {
     checkEmail: "ចុះឈ្មោះជោគជ័យ។ សូមពិនិត្យអ៊ីមែលដើម្បីបញ្ជាក់ រួចចូលគណនី។",
     fillAll: "សូមបំពេញអ៊ីមែល និងពាក្យសម្ងាត់។",
     passwordShort: "ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច 6 តួអក្សរ។",
-    loading: "កំពុងដំណើរការ..."
+    loading: "កំពុងដំណើរការ...",
+    attach: "ភ្ជាប់រូបភាព",
+    imageLimit: "អាចភ្ជាប់បានអតិបរមា 3 រូប។",
+    imageError: "មិនអាចអានរូបភាពនេះបានទេ។"
   },
   en: {
     loginTitle: "Log in", registerTitle: "Create account",
@@ -44,7 +47,10 @@ const I18N = {
     checkEmail: "Sign-up successful. Please check your email to confirm, then log in.",
     fillAll: "Please enter your email and password.",
     passwordShort: "Password must be at least 6 characters.",
-    loading: "Loading..."
+    loading: "Loading...",
+    attach: "Attach image",
+    imageLimit: "You can attach up to 3 images.",
+    imageError: "Could not read this image."
   },
   zh: {
     loginTitle: "登录", registerTitle: "创建账号",
@@ -63,7 +69,10 @@ const I18N = {
     checkEmail: "注册成功，请查收邮件确认后登录。",
     fillAll: "请输入邮箱和密码。",
     passwordShort: "密码至少 6 个字符。",
-    loading: "加载中..."
+    loading: "加载中...",
+    attach: "添加图片",
+    imageLimit: "最多可添加 3 张图片。",
+    imageError: "无法读取此图片。"
   },
   ja: {
     loginTitle: "ログイン", registerTitle: "アカウント作成",
@@ -82,7 +91,10 @@ const I18N = {
     checkEmail: "登録完了。メールを確認してからログインしてください。",
     fillAll: "メールとパスワードを入力してください。",
     passwordShort: "パスワードは6文字以上にしてください。",
-    loading: "読み込み中..."
+    loading: "読み込み中...",
+    attach: "画像を添付",
+    imageLimit: "画像は最大3枚まで添付できます。",
+    imageError: "この画像を読み込めません。"
   },
   ko: {
     loginTitle: "로그인", registerTitle: "계정 만들기",
@@ -101,7 +113,10 @@ const I18N = {
     checkEmail: "가입 완료. 이메일을 확인한 뒤 로그인하세요.",
     fillAll: "이메일과 비밀번호를 입력하세요.",
     passwordShort: "비밀번호는 6자 이상이어야 합니다.",
-    loading: "로딩 중..."
+    loading: "로딩 중...",
+    attach: "이미지 첨부",
+    imageLimit: "이미지는 최대 3장까지 첨부할 수 있습니다.",
+    imageError: "이미지를 읽을 수 없습니다."
   },
   th: {
     loginTitle: "เข้าสู่ระบบ", registerTitle: "สร้างบัญชี",
@@ -120,7 +135,10 @@ const I18N = {
     checkEmail: "สมัครสำเร็จ โปรดตรวจสอบอีเมลเพื่อยืนยัน แล้วเข้าสู่ระบบ",
     fillAll: "กรุณากรอกอีเมลและรหัสผ่าน",
     passwordShort: "รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร",
-    loading: "กำลังโหลด..."
+    loading: "กำลังโหลด...",
+    attach: "แนบรูปภาพ",
+    imageLimit: "แนบรูปได้สูงสุด 3 รูป",
+    imageError: "ไม่สามารถอ่านรูปภาพนี้ได้"
   },
   fr: {
     loginTitle: "Connexion", registerTitle: "Créer un compte",
@@ -139,7 +157,10 @@ const I18N = {
     checkEmail: "Inscription réussie. Vérifiez votre e-mail pour confirmer, puis connectez-vous.",
     fillAll: "Saisissez votre e-mail et votre mot de passe.",
     passwordShort: "Le mot de passe doit contenir au moins 6 caractères.",
-    loading: "Chargement..."
+    loading: "Chargement...",
+    attach: "Joindre une image",
+    imageLimit: "Vous pouvez joindre jusqu'à 3 images.",
+    imageError: "Impossible de lire cette image."
   }
 };
 
@@ -154,6 +175,10 @@ let thinking = false;
 let lastError = "";
 let authMode = "login";
 let currentLang = "km";
+let pendingImages = [];
+let isProcessingImage = false;
+const MAX_IMAGES = 3;
+const MAX_IMAGE_SIDE = 1024;
 
 const $ = (id) => document.getElementById(id);
 
@@ -177,6 +202,12 @@ function applyLanguage(lang) {
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
     el.placeholder = t(el.dataset.i18nPlaceholder);
   });
+
+  const attachBtn = $("attach-btn");
+  if (attachBtn) {
+    attachBtn.title = t("attach");
+    attachBtn.setAttribute("aria-label", t("attach"));
+  }
 
   updateAuthUI();
   renderMessages();
@@ -289,6 +320,8 @@ function handleSession(session) {
     messages = [];
     thinking = false;
     lastError = "";
+    pendingImages = [];
+    renderAttachPreview();
     renderConversationList();
     renderMessages();
     showAuth();
@@ -404,6 +437,8 @@ function startNewChat() {
   messages = [];
   thinking = false;
   lastError = "";
+  pendingImages = [];
+  renderAttachPreview();
   renderMessages();
   renderConversationList();
   closeSidebar();
@@ -577,12 +612,162 @@ function renderMessages() {
 
   messages.forEach((m) => {
     const isAssistant = m.role === "assistant";
-    addBubble(box, isAssistant ? "assistant" : "user", m.content, isAssistant);
+    if (!isAssistant && m.images && m.images.length) {
+      addImageBubble(box, m);
+    } else {
+      addBubble(box, isAssistant ? "assistant" : "user", m.content, isAssistant);
+    }
   });
   if (thinking) addBubble(box, "thinking", t("thinking"), false);
   if (lastError) addBubble(box, "error", lastError, false);
 
   box.scrollTop = box.scrollHeight;
+}
+
+// ===== Images =====
+
+// បង្ហាញសាររបស់អ្នកប្រើដែលមានរូបភាព (រូបតូចក្នុងការសន្ទនា)
+function addImageBubble(container, m) {
+  const div = document.createElement("div");
+  div.className = "msg user";
+
+  m.images.forEach((img) => {
+    const el = document.createElement("img");
+    el.src = img.dataUrl;
+    el.alt = "";
+    el.style.display = "block";
+    el.style.maxWidth = "100%";
+    el.style.maxHeight = "240px";
+    el.style.borderRadius = "10px";
+    el.style.marginBottom = "6px";
+    div.appendChild(el);
+  });
+
+  if (m.displayText) {
+    const p = document.createElement("p");
+    p.textContent = m.displayText;
+    div.appendChild(p);
+  }
+  container.appendChild(div);
+}
+
+// បង្រួមរូបភាពឱ្យតូច (អតិបរមា 1024px, JPEG) មុនផ្ញើ
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type || !file.type.startsWith("image/")) {
+      reject(new Error("Not an image"));
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+
+    img.onload = () => {
+      try {
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (!w || !h) throw new Error("Bad image size");
+        const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(w, h));
+        w = Math.max(1, Math.round(w * scale));
+        h = Math.max(1, Math.round(h * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        const data = dataUrl.split(",")[1] || "";
+        URL.revokeObjectURL(url);
+        if (!data) throw new Error("Empty image data");
+        resolve({ mime: "image/jpeg", data, dataUrl });
+      } catch (error) {
+        URL.revokeObjectURL(url);
+        reject(error);
+      }
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Image load failed"));
+    };
+
+    img.src = url;
+  });
+}
+
+// រូបភាពដែលបានជ្រើស (រង់ចាំផ្ញើ) បង្ហាញលើប្រអប់វាយ
+function renderAttachPreview() {
+  const box = $("attach-preview");
+  if (!box) return;
+  box.innerHTML = "";
+
+  if (!pendingImages.length) {
+    box.classList.add("hidden");
+    return;
+  }
+  box.classList.remove("hidden");
+
+  pendingImages.forEach((img, index) => {
+    const item = document.createElement("div");
+    item.className = "attach-item";
+
+    const el = document.createElement("img");
+    el.src = img.dataUrl;
+    el.alt = "";
+
+    const rm = document.createElement("button");
+    rm.type = "button";
+    rm.className = "attach-remove";
+    rm.textContent = "✕";
+    rm.addEventListener("click", () => {
+      pendingImages.splice(index, 1);
+      renderAttachPreview();
+    });
+
+    item.appendChild(el);
+    item.appendChild(rm);
+    box.appendChild(item);
+  });
+}
+
+async function handleFilesSelected(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+
+  const room = MAX_IMAGES - pendingImages.length;
+  if (room <= 0) {
+    alert(t("imageLimit"));
+    return;
+  }
+  if (files.length > room) alert(t("imageLimit"));
+
+  isProcessingImage = true;
+  $("send-btn").disabled = true;
+
+  try {
+    for (const file of files.slice(0, room)) {
+      try {
+        pendingImages.push(await compressImage(file));
+      } catch (error) {
+        console.error("compressImage error:", error);
+        alert(t("imageError"));
+      }
+    }
+  } finally {
+    isProcessingImage = false;
+    $("send-btn").disabled = isSending;
+    renderAttachPreview();
+  }
+}
+
+// អត្ថបទដែលរក្សាទុកក្នុង Database (មិនរក្សារូបភាពខ្លួនឯង)
+function buildStoredContent(text, imageCount) {
+  if (!imageCount) return text;
+  const marker = "[📷 " + imageCount + "]";
+  return text ? text + "\n" + marker : marker;
 }
 
 // ===== Sidebar =====
@@ -617,7 +802,8 @@ async function sendMessage() {
 
   const input = $("message");
   const text = input.value.trim();
-  if (!text) return;
+  if (isProcessingImage) return;
+  if (!text && !pendingImages.length) return;
 
   isSending = true;
   $("send-btn").disabled = true;
@@ -626,7 +812,8 @@ async function sendMessage() {
   try {
     // 1) បង្កើតការសន្ទនាប្រសិនបើមិនទាន់មាន
     if (!currentConversationId) {
-      const title = text.length > 40 ? text.slice(0, 40) + "…" : text;
+      const baseTitle = text || "📷";
+      const title = baseTitle.length > 40 ? baseTitle.slice(0, 40) + "…" : baseTitle;
       const { data, error } = await sb
         .from("conversations")
         .insert({ user_id: currentUser.id, title })
@@ -639,8 +826,13 @@ async function sendMessage() {
     }
 
     // 2) រក្សាទុកសារអ្នកប្រើ
-    const userMsg = await insertMessage("user", text);
+    const images = pendingImages.slice();
+    const userMsg = await insertMessage("user", buildStoredContent(text, images.length));
+    userMsg.displayText = text;
+    userMsg.images = images;
     messages.push(userMsg);
+    pendingImages = [];
+    renderAttachPreview();
     input.value = "";
     input.style.height = "auto";
     thinking = true;
@@ -652,10 +844,19 @@ async function sendMessage() {
       ? sessionData.session.access_token
       : "";
 
-    const history = messages.slice(-20).map((m) => ({
-      role: m.role,
-      content: m.content
-    }));
+    // ផ្ញើរូបភាពរបស់សារចុងក្រោយបំផុតត្រឹម 2 សារ (រូបភាពចាស់ពីប្រវត្តិមិនមានទេ)
+    const recent = messages.slice(-20);
+    const history = [];
+    let imageMessagesLeft = 2;
+    for (let i = recent.length - 1; i >= 0; i--) {
+      const m = recent[i];
+      const item = { role: m.role, content: m.content };
+      if (m.role === "user" && m.images && m.images.length && imageMessagesLeft > 0) {
+        item.images = m.images.map((im) => ({ mime: im.mime, data: im.data }));
+        imageMessagesLeft--;
+      }
+      history.unshift(item);
+    }
 
     const res = await fetch("/.netlify/functions/chat", {
       method: "POST",
@@ -735,6 +936,12 @@ function init() {
   $("overlay").addEventListener("click", closeSidebar);
 
   $("send-btn").addEventListener("click", sendMessage);
+  $("attach-btn").addEventListener("click", () => $("file-input").click());
+  $("file-input").addEventListener("change", async (e) => {
+    const files = e.target.files;
+    await handleFilesSelected(files);
+    e.target.value = "";
+  });
   $("message").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
