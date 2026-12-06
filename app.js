@@ -1152,6 +1152,7 @@ function renderMessages() {
   }
 
   messages.forEach((m) => {
+    if (m._typing) return;
     const isAssistant = m.role === "assistant";
     if (isAssistant) {
       addBubble(box, "assistant", m.content, true);
@@ -1159,7 +1160,7 @@ function renderMessages() {
       addUserBubble(box, m);
     }
   });
-  if (thinking) addBubble(box, "thinking", t("thinking"), false);
+  if (thinking) addThinkingBubble(box);
   if (lastError) addBubble(box, "error", lastError, false);
 
   box.scrollTop = box.scrollHeight;
@@ -1451,6 +1452,7 @@ async function sendMessage() {
     // 4) រក្សាទុកចម្លើយ AI
     const aiMsg = await insertMessage("assistant", result.reply);
     messages.push(aiMsg);
+    const typing = typeOutReply(aiMsg);
 
     // 5) អាប់ដេតលំដាប់ការសន្ទនា
     try {
@@ -1462,6 +1464,7 @@ async function sendMessage() {
     } catch (e) {
       console.error("update conversation error:", e);
     }
+    await typing;
   } catch (error) {
     console.error("sendMessage error:", error);
     if (error.status === 429) {
@@ -1635,6 +1638,126 @@ async function savePassword() {
     setPwMessage(error.message || t("errorGeneric"), true);
     btn.disabled = false;
   }
+}
+
+// ===== Spinner + Typing effect =====
+(function injectChatStyle() {
+  const st = document.createElement("style");
+  st.textContent =
+    "@keyframes kkSpin{to{transform:rotate(360deg)}}" +
+    ".kk-spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(164,147,255,.30);" +
+    "border-top-color:#a493ff;border-right-color:#5bd4ff;border-radius:50%;" +
+    "animation:kkSpin .8s linear infinite;vertical-align:-3px;margin-right:8px}";
+  document.head.appendChild(st);
+})();
+
+// ប្រអប់ "កំពុងគិត..." មានសញ្ញាវិល
+function addThinkingBubble(container) {
+  const div = document.createElement("div");
+  div.className = "msg thinking";
+
+  const spin = document.createElement("span");
+  spin.className = "kk-spin";
+
+  const label = document.createElement("span");
+  label.textContent = t("thinking");
+
+  div.appendChild(spin);
+  div.appendChild(label);
+  container.appendChild(div);
+}
+
+// ចំណុចបញ្ចប់នៃអក្សរនីមួយៗ (មិនកាត់ពាក់កណ្ដាលអក្សរខ្មែរ)
+function graphemeEnds(text) {
+  const ends = [];
+  try {
+    if (typeof Intl !== "undefined" && Intl.Segmenter) {
+      const seg = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+      for (const part of seg.segment(text)) {
+        ends.push(part.index + part.segment.length);
+      }
+      return ends;
+    }
+  } catch (e) { /* ប្រើវិធីបម្រុង */ }
+
+  const cps = Array.from(text);
+  let pos = 0;
+  for (let k = 0; k < cps.length; k++) {
+    pos += cps[k].length;
+    const next = cps[k + 1];
+    const joined = cps[k] === "្" || (next && /\p{M}/u.test(next));
+    if (!joined) ends.push(pos);
+  }
+  return ends;
+}
+
+// បង្ហាញចម្លើយ AI ទាក់ ៗ ដូចកំពុងសរសេរ (ចុចលើប្រអប់ដើម្បីបង្ហាញទាំងអស់ភ្លាម)
+function typeOutReply(msg) {
+  return new Promise((resolve) => {
+    const full = String(msg.content || "");
+    thinking = false;
+
+    // អត្ថបទវែងពេក ឬទទេ: បង្ហាញភ្លាមៗ
+    if (!full || full.length > 8000) {
+      renderMessages();
+      resolve();
+      return;
+    }
+
+    msg._typing = true;
+    renderMessages();
+
+    const box = $("messages");
+    const div = document.createElement("div");
+    div.className = "msg assistant";
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+
+    const ends = graphemeEnds(full);
+    const step = Math.max(3, Math.ceil(ends.length / 120));
+    let n = 0;
+    let finished = false;
+    let timer = null;
+
+    function finish() {
+      if (finished) return;
+      finished = true;
+      if (timer) clearInterval(timer);
+      msg._typing = false;
+      resolve();
+    }
+
+    function draw() {
+      if (!div.isConnected || messages.indexOf(msg) === -1) {
+        finish();
+        return;
+      }
+      const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+      const upto = n <= 0 ? 0 : ends[Math.min(n, ends.length) - 1];
+      let partial = full.slice(0, upto);
+      if ((partial.split("```").length - 1) % 2 === 1) partial += "\n```";
+      div.innerHTML = "";
+      renderContent(div, partial, false);
+      if (nearBottom) box.scrollTop = box.scrollHeight;
+    }
+
+    div.addEventListener("click", () => {
+      n = ends.length;
+      draw();
+      finish();
+    });
+
+    timer = setInterval(() => {
+      n += step;
+      if (n >= ends.length) {
+        n = ends.length;
+        draw();
+        finish();
+        return;
+      }
+      draw();
+    }, 30);
+  });
 }
 
 // ===== Init =====
