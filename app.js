@@ -1,6 +1,6 @@
 "use strict";
 
-// KigKong AI — Main app (Auth + Chat + History + Languages)
+// KigKong AI — Main app (Auth + Chat + History + Languages + Formatting)
 
 const LANG_NAMES = {
   km: "Khmer", en: "English", zh: "Chinese",
@@ -411,20 +411,141 @@ function startNewChat() {
   if (box) box.focus();
 }
 
-// ===== Rendering =====
+// ===== Rendering (safe: no innerHTML) =====
+
+// អក្សរដិត **...** និងកូដក្នុងបន្ទាត់ `...`
+function appendInline(parent, text) {
+  const regex = /(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;
+  let last = 0;
+  let match;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > last) {
+      parent.appendChild(document.createTextNode(text.slice(last, match.index)));
+    }
+    const token = match[0];
+    if (token.startsWith("**")) {
+      const strong = document.createElement("strong");
+      strong.textContent = token.slice(2, -2);
+      parent.appendChild(strong);
+    } else {
+      const code = document.createElement("code");
+      code.textContent = token.slice(1, -1);
+      code.style.background = "#0b0f1e";
+      code.style.padding = "1px 6px";
+      code.style.borderRadius = "5px";
+      code.style.fontSize = "0.92em";
+      parent.appendChild(code);
+    }
+    last = match.index + token.length;
+  }
+
+  if (last < text.length) {
+    parent.appendChild(document.createTextNode(text.slice(last)));
+  }
+}
+
+// បញ្ជី (bullet / លេខ) ចំណងជើង និងកថាខណ្ឌ
+function renderTextBlock(container, text) {
+  const lines = text.split("\n");
+  let para = [];
+  let list = null;
+
+  function flushPara() {
+    if (para.length) {
+      const p = document.createElement("p");
+      appendInline(p, para.join("\n"));
+      container.appendChild(p);
+      para = [];
+    }
+  }
+
+  lines.forEach((line) => {
+    const bullet = line.match(/^\s*[*\-•]\s+(.*)$/);
+    const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    const heading = line.match(/^\s{0,3}#{1,4}\s+(.*)$/);
+
+    if (bullet || numbered) {
+      flushPara();
+      const type = bullet ? "ul" : "ol";
+      if (!list || list.type !== type) {
+        const el = document.createElement(type);
+        el.style.paddingLeft = "22px";
+        el.style.margin = "6px 0";
+        container.appendChild(el);
+        list = { el, type };
+      }
+      const li = document.createElement("li");
+      li.style.margin = "3px 0";
+      appendInline(li, (bullet || numbered)[1]);
+      list.el.appendChild(li);
+    } else if (heading) {
+      flushPara();
+      list = null;
+      const p = document.createElement("p");
+      const strong = document.createElement("strong");
+      appendInline(strong, heading[1]);
+      p.appendChild(strong);
+      container.appendChild(p);
+    } else if (!line.trim()) {
+      flushPara();
+      list = null;
+    } else {
+      list = null;
+      para.push(line);
+    }
+  });
+
+  flushPara();
+}
+
+// ប្លុកកូដ ``` ... ``` មានប៊ូតុង Copy
+function renderCodeBlock(container, rawCode) {
+  const code = rawCode.replace(/^[^\n]*\n/, "").replace(/\n$/, "");
+
+  const wrap = document.createElement("div");
+  wrap.style.margin = "8px 0";
+
+  const copyBtn = document.createElement("button");
+  copyBtn.textContent = "Copy";
+  copyBtn.style.display = "block";
+  copyBtn.style.marginLeft = "auto";
+  copyBtn.style.marginBottom = "4px";
+  copyBtn.style.background = "#29324b";
+  copyBtn.style.color = "#fff";
+  copyBtn.style.border = "1px solid #48516d";
+  copyBtn.style.borderRadius = "8px";
+  copyBtn.style.padding = "4px 10px";
+  copyBtn.style.fontSize = "12px";
+
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      copyBtn.textContent = "✓";
+    } catch (error) {
+      console.error("copy error:", error);
+      copyBtn.textContent = "✗";
+    }
+    setTimeout(() => { copyBtn.textContent = "Copy"; }, 1500);
+  });
+
+  const pre = document.createElement("pre");
+  const codeEl = document.createElement("code");
+  codeEl.textContent = code;
+  pre.appendChild(codeEl);
+
+  wrap.appendChild(copyBtn);
+  wrap.appendChild(pre);
+  container.appendChild(wrap);
+}
+
 function renderContent(container, text) {
   const parts = String(text).split("```");
   parts.forEach((part, i) => {
     if (i % 2 === 1) {
-      const pre = document.createElement("pre");
-      const code = document.createElement("code");
-      code.textContent = part.replace(/^[^\n]*\n/, "");
-      pre.appendChild(code);
-      container.appendChild(pre);
+      renderCodeBlock(container, part);
     } else if (part.trim()) {
-      const p = document.createElement("p");
-      p.textContent = part.trim();
-      container.appendChild(p);
+      renderTextBlock(container, part);
     }
   });
 }
@@ -455,7 +576,8 @@ function renderMessages() {
   }
 
   messages.forEach((m) => {
-    addBubble(box, m.role === "user" ? "user" : "assistant", m.content, true);
+    const isAssistant = m.role === "assistant";
+    addBubble(box, isAssistant ? "assistant" : "user", m.content, isAssistant);
   });
   if (thinking) addBubble(box, "thinking", t("thinking"), false);
   if (lastError) addBubble(box, "error", lastError, false);
