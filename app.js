@@ -1,27 +1,645 @@
 "use strict";
 
-function sendMessage() {
+// KigKong AI — Main app (Auth + Chat + History + Languages)
+
+const LANG_NAMES = {
+  km: "Khmer", en: "English", zh: "Chinese",
+  ja: "Japanese", ko: "Korean", th: "Thai", fr: "French"
+};
+
+const I18N = {
+  km: {
+    loginTitle: "ចូលគណនី", registerTitle: "បង្កើតគណនី",
+    name: "ឈ្មោះ", email: "អ៊ីមែល", password: "ពាក្យសម្ងាត់",
+    login: "ចូល", register: "ចុះឈ្មោះ",
+    toRegister: "មិនទាន់មានគណនី? ចុះឈ្មោះ",
+    toLogin: "មានគណនីរួចហើយ? ចូល",
+    newChat: "＋ ការសន្ទនាថ្មី", logout: "ចាកចេញ",
+    placeholder: "សរសេរសំណួររបស់អ្នក...",
+    welcome: "សួស្តី! ខ្ញុំជា KigKong AI។ តើខ្ញុំអាចជួយអ្វីបាន?",
+    thinking: "កំពុងគិត...",
+    errorGeneric: "មានបញ្ហាកើតឡើង។ សូមព្យាយាមម្ដងទៀត។",
+    errorRate: "សំណើច្រើនពេក។ សូមរង់ចាំបន្តិច រួចសាកល្បងម្ដងទៀត។",
+    deleteConfirm: "លុបការសន្ទនានេះ?",
+    untitled: "ការសន្ទនាថ្មី", emptyList: "មិនទាន់មានការសន្ទនា",
+    checkEmail: "ចុះឈ្មោះជោគជ័យ។ សូមពិនិត្យអ៊ីមែលដើម្បីបញ្ជាក់ រួចចូលគណនី។",
+    fillAll: "សូមបំពេញអ៊ីមែល និងពាក្យសម្ងាត់។",
+    passwordShort: "ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច 6 តួអក្សរ។",
+    loading: "កំពុងដំណើរការ..."
+  },
+  en: {
+    loginTitle: "Log in", registerTitle: "Create account",
+    name: "Name", email: "Email", password: "Password",
+    login: "Log in", register: "Sign up",
+    toRegister: "No account? Sign up",
+    toLogin: "Have an account? Log in",
+    newChat: "＋ New chat", logout: "Log out",
+    placeholder: "Type your question...",
+    welcome: "Hello! I'm KigKong AI. How can I help?",
+    thinking: "Thinking...",
+    errorGeneric: "Something went wrong. Please try again.",
+    errorRate: "Too many requests right now. Please wait a moment and try again.",
+    deleteConfirm: "Delete this conversation?",
+    untitled: "New conversation", emptyList: "No conversations yet",
+    checkEmail: "Sign-up successful. Please check your email to confirm, then log in.",
+    fillAll: "Please enter your email and password.",
+    passwordShort: "Password must be at least 6 characters.",
+    loading: "Loading..."
+  },
+  zh: {
+    loginTitle: "登录", registerTitle: "创建账号",
+    name: "姓名", email: "邮箱", password: "密码",
+    login: "登录", register: "注册",
+    toRegister: "没有账号？注册",
+    toLogin: "已有账号？登录",
+    newChat: "＋ 新对话", logout: "退出登录",
+    placeholder: "输入你的问题...",
+    welcome: "你好！我是 KigKong AI，有什么可以帮你？",
+    thinking: "思考中...",
+    errorGeneric: "出错了，请重试。",
+    errorRate: "请求过多，请稍后再试。",
+    deleteConfirm: "删除此对话？",
+    untitled: "新对话", emptyList: "暂无对话",
+    checkEmail: "注册成功，请查收邮件确认后登录。",
+    fillAll: "请输入邮箱和密码。",
+    passwordShort: "密码至少 6 个字符。",
+    loading: "加载中..."
+  },
+  ja: {
+    loginTitle: "ログイン", registerTitle: "アカウント作成",
+    name: "名前", email: "メール", password: "パスワード",
+    login: "ログイン", register: "登録",
+    toRegister: "アカウントがない？登録",
+    toLogin: "アカウントをお持ちですか？ログイン",
+    newChat: "＋ 新しいチャット", logout: "ログアウト",
+    placeholder: "質問を入力...",
+    welcome: "こんにちは！KigKong AI です。何をお手伝いしましょうか？",
+    thinking: "考え中...",
+    errorGeneric: "エラーが発生しました。もう一度お試しください。",
+    errorRate: "リクエストが多すぎます。しばらくしてからお試しください。",
+    deleteConfirm: "この会話を削除しますか？",
+    untitled: "新しい会話", emptyList: "会話はまだありません",
+    checkEmail: "登録完了。メールを確認してからログインしてください。",
+    fillAll: "メールとパスワードを入力してください。",
+    passwordShort: "パスワードは6文字以上にしてください。",
+    loading: "読み込み中..."
+  },
+  ko: {
+    loginTitle: "로그인", registerTitle: "계정 만들기",
+    name: "이름", email: "이메일", password: "비밀번호",
+    login: "로그인", register: "가입",
+    toRegister: "계정이 없나요? 가입",
+    toLogin: "계정이 있나요? 로그인",
+    newChat: "＋ 새 대화", logout: "로그아웃",
+    placeholder: "질문을 입력하세요...",
+    welcome: "안녕하세요! KigKong AI입니다. 무엇을 도와드릴까요?",
+    thinking: "생각 중...",
+    errorGeneric: "오류가 발생했습니다. 다시 시도해 주세요.",
+    errorRate: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+    deleteConfirm: "이 대화를 삭제할까요?",
+    untitled: "새 대화", emptyList: "대화가 없습니다",
+    checkEmail: "가입 완료. 이메일을 확인한 뒤 로그인하세요.",
+    fillAll: "이메일과 비밀번호를 입력하세요.",
+    passwordShort: "비밀번호는 6자 이상이어야 합니다.",
+    loading: "로딩 중..."
+  },
+  th: {
+    loginTitle: "เข้าสู่ระบบ", registerTitle: "สร้างบัญชี",
+    name: "ชื่อ", email: "อีเมล", password: "รหัสผ่าน",
+    login: "เข้าสู่ระบบ", register: "สมัคร",
+    toRegister: "ยังไม่มีบัญชี? สมัคร",
+    toLogin: "มีบัญชีแล้ว? เข้าสู่ระบบ",
+    newChat: "＋ แชตใหม่", logout: "ออกจากระบบ",
+    placeholder: "พิมพ์คำถามของคุณ...",
+    welcome: "สวัสดี! ฉันคือ KigKong AI ให้ช่วยอะไรดี?",
+    thinking: "กำลังคิด...",
+    errorGeneric: "เกิดข้อผิดพลาด โปรดลองอีกครั้ง",
+    errorRate: "คำขอมากเกินไป โปรดรอสักครู่แล้วลองใหม่",
+    deleteConfirm: "ลบการสนทนานี้หรือไม่?",
+    untitled: "การสนทนาใหม่", emptyList: "ยังไม่มีการสนทนา",
+    checkEmail: "สมัครสำเร็จ โปรดตรวจสอบอีเมลเพื่อยืนยัน แล้วเข้าสู่ระบบ",
+    fillAll: "กรุณากรอกอีเมลและรหัสผ่าน",
+    passwordShort: "รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร",
+    loading: "กำลังโหลด..."
+  },
+  fr: {
+    loginTitle: "Connexion", registerTitle: "Créer un compte",
+    name: "Nom", email: "E-mail", password: "Mot de passe",
+    login: "Se connecter", register: "S'inscrire",
+    toRegister: "Pas de compte ? S'inscrire",
+    toLogin: "Déjà un compte ? Se connecter",
+    newChat: "＋ Nouvelle discussion", logout: "Déconnexion",
+    placeholder: "Écrivez votre question...",
+    welcome: "Bonjour ! Je suis KigKong AI. Comment puis-je aider ?",
+    thinking: "Réflexion...",
+    errorGeneric: "Une erreur s'est produite. Veuillez réessayer.",
+    errorRate: "Trop de requêtes. Patientez un instant puis réessayez.",
+    deleteConfirm: "Supprimer cette conversation ?",
+    untitled: "Nouvelle conversation", emptyList: "Aucune conversation",
+    checkEmail: "Inscription réussie. Vérifiez votre e-mail pour confirmer, puis connectez-vous.",
+    fillAll: "Saisissez votre e-mail et votre mot de passe.",
+    passwordShort: "Le mot de passe doit contenir au moins 6 caractères.",
+    loading: "Chargement..."
+  }
+};
+
+// ===== State =====
+let sb = null;
+let currentUser = null;
+let currentConversationId = null;
+let conversations = [];
+let messages = [];
+let isSending = false;
+let thinking = false;
+let lastError = "";
+let authMode = "login";
+let currentLang = "km";
+
+const $ = (id) => document.getElementById(id);
+
+function t(key) {
+  return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+}
+
+// ===== Language =====
+function applyLanguage(lang) {
+  if (!I18N[lang]) lang = "km";
+  currentLang = lang;
+  try { localStorage.setItem("kk_lang", lang); } catch (e) { /* ignore */ }
+
+  document.documentElement.lang = lang;
+  $("auth-language").value = lang;
+  $("app-language").value = lang;
+
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+
+  updateAuthUI();
+  renderMessages();
+  renderConversationList();
+}
+
+async function onLanguageChange(lang) {
+  applyLanguage(lang);
+  if (!sb || !currentUser) return;
   try {
-    const messageInput = document.getElementById("message");
-
-    if (!messageInput) {
-      console.error("រកមិនឃើញប្រអប់ message");
-      return;
-    }
-
-    const message = messageInput.value.trim();
-
-    if (!message) {
-      alert("សូមសរសេរសំណួរជាមុនសិន។");
-      return;
-    }
-
-    alert(
-      "KigKong AI កំពុងរៀបចំប្រព័ន្ធ AI។\n" +
-      "មុខងារ Chat នឹងត្រូវបានភ្ជាប់នៅជំហានបន្ទាប់។"
-    );
+    const { error } = await sb
+      .from("profiles")
+      .update({ preferred_language: lang })
+      .eq("id", currentUser.id);
+    if (error) throw error;
   } catch (error) {
-    console.error("sendMessage error:", error);
-    alert("មានបញ្ហាកើតឡើង។ សូមព្យាយាមម្ដងទៀត។");
+    console.error("update language error:", error);
   }
 }
+
+// ===== Auth UI =====
+function setAuthMessage(text, isError) {
+  const el = $("auth-message");
+  el.textContent = text || "";
+  el.className = isError ? "msg-error" : "msg-info";
+}
+
+function updateAuthUI() {
+  const isLogin = authMode === "login";
+  $("auth-title").textContent = isLogin ? t("loginTitle") : t("registerTitle");
+  $("auth-submit").textContent = isLogin ? t("login") : t("register");
+  $("auth-toggle").textContent = isLogin ? t("toRegister") : t("toLogin");
+  $("auth-name").classList.toggle("hidden", isLogin);
+  $("auth-password").autocomplete = isLogin ? "current-password" : "new-password";
+}
+
+function showAuth() {
+  $("auth-screen").classList.remove("hidden");
+  $("app-screen").classList.add("hidden");
+}
+
+function showApp() {
+  $("auth-screen").classList.add("hidden");
+  $("app-screen").classList.remove("hidden");
+}
+
+async function handleAuthSubmit() {
+  if (!sb) return;
+
+  const email = $("auth-email").value.trim();
+  const password = $("auth-password").value;
+  const name = $("auth-name").value.trim();
+  setAuthMessage("");
+
+  if (!email || !password) {
+    setAuthMessage(t("fillAll"), true);
+    return;
+  }
+  if (authMode === "register" && password.length < 6) {
+    setAuthMessage(t("passwordShort"), true);
+    return;
+  }
+
+  const btn = $("auth-submit");
+  btn.disabled = true;
+  btn.textContent = t("loading");
+
+  try {
+    if (authMode === "login") {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    } else {
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { display_name: name || email.split("@")[0] } }
+      });
+      if (error) throw error;
+      if (!data.session) {
+        setAuthMessage(t("checkEmail"), false);
+        authMode = "login";
+      }
+    }
+  } catch (error) {
+    console.error("auth error:", error);
+    setAuthMessage(error.message || t("errorGeneric"), true);
+  } finally {
+    btn.disabled = false;
+    updateAuthUI();
+  }
+}
+
+// ===== Session =====
+function handleSession(session) {
+  if (session && session.user) {
+    if (currentUser && currentUser.id === session.user.id) {
+      currentUser = session.user;
+      return;
+    }
+    currentUser = session.user;
+    showApp();
+    $("user-label").textContent = session.user.email || "";
+    loadProfile();
+    loadConversations();
+    startNewChat();
+  } else {
+    currentUser = null;
+    currentConversationId = null;
+    conversations = [];
+    messages = [];
+    thinking = false;
+    lastError = "";
+    renderConversationList();
+    renderMessages();
+    showAuth();
+  }
+}
+
+async function loadProfile() {
+  try {
+    const { data, error } = await sb
+      .from("profiles")
+      .select("display_name")
+      .eq("id", currentUser.id)
+      .maybeSingle();
+    if (error) throw error;
+    if (data && data.display_name) {
+      $("user-label").textContent = data.display_name;
+    }
+  } catch (error) {
+    console.error("loadProfile error:", error);
+  }
+}
+
+// ===== Conversations =====
+async function loadConversations() {
+  try {
+    const { data, error } = await sb
+      .from("conversations")
+      .select("id,title,updated_at")
+      .order("updated_at", { ascending: false });
+    if (error) throw error;
+    conversations = data || [];
+    renderConversationList();
+  } catch (error) {
+    console.error("loadConversations error:", error);
+  }
+}
+
+function renderConversationList() {
+  const list = $("conversation-list");
+  list.innerHTML = "";
+
+  if (!conversations.length) {
+    const p = document.createElement("p");
+    p.className = "empty-note";
+    p.textContent = t("emptyList");
+    list.appendChild(p);
+    return;
+  }
+
+  conversations.forEach((c) => {
+    const row = document.createElement("div");
+    row.className = "conv-item" + (c.id === currentConversationId ? " active" : "");
+
+    const titleBtn = document.createElement("button");
+    titleBtn.className = "conv-title";
+    titleBtn.textContent = c.title || t("untitled");
+    titleBtn.addEventListener("click", () => openConversation(c.id));
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "conv-delete";
+    delBtn.textContent = "✕";
+    delBtn.addEventListener("click", () => deleteConversation(c.id));
+
+    row.appendChild(titleBtn);
+    row.appendChild(delBtn);
+    list.appendChild(row);
+  });
+}
+
+async function openConversation(id) {
+  currentConversationId = id;
+  lastError = "";
+  thinking = false;
+  renderConversationList();
+  closeSidebar();
+
+  try {
+    const { data, error } = await sb
+      .from("messages")
+      .select("id,role,content,created_at")
+      .eq("conversation_id", id)
+      .order("created_at", { ascending: true });
+    if (error) throw error;
+    if (currentConversationId !== id) return;
+    messages = data || [];
+    renderMessages();
+  } catch (error) {
+    console.error("openConversation error:", error);
+    lastError = t("errorGeneric");
+    renderMessages();
+  }
+}
+
+async function deleteConversation(id) {
+  if (!window.confirm(t("deleteConfirm"))) return;
+  try {
+    const { error } = await sb.from("conversations").delete().eq("id", id);
+    if (error) throw error;
+    conversations = conversations.filter((c) => c.id !== id);
+    if (id === currentConversationId) {
+      startNewChat();
+    } else {
+      renderConversationList();
+    }
+  } catch (error) {
+    console.error("deleteConversation error:", error);
+    alert(t("errorGeneric"));
+  }
+}
+
+function startNewChat() {
+  currentConversationId = null;
+  messages = [];
+  thinking = false;
+  lastError = "";
+  renderMessages();
+  renderConversationList();
+  closeSidebar();
+  const box = $("message");
+  if (box) box.focus();
+}
+
+// ===== Rendering =====
+function renderContent(container, text) {
+  const parts = String(text).split("```");
+  parts.forEach((part, i) => {
+    if (i % 2 === 1) {
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.textContent = part.replace(/^[^\n]*\n/, "");
+      pre.appendChild(code);
+      container.appendChild(pre);
+    } else if (part.trim()) {
+      const p = document.createElement("p");
+      p.textContent = part.trim();
+      container.appendChild(p);
+    }
+  });
+}
+
+function addBubble(container, className, text, useRichText) {
+  const div = document.createElement("div");
+  div.className = "msg " + className;
+  if (useRichText) {
+    renderContent(div, text);
+  } else {
+    const p = document.createElement("p");
+    p.textContent = text;
+    div.appendChild(p);
+  }
+  container.appendChild(div);
+}
+
+function renderMessages() {
+  const box = $("messages");
+  box.innerHTML = "";
+
+  if (!messages.length && !thinking && !lastError) {
+    const w = document.createElement("div");
+    w.className = "welcome";
+    w.textContent = t("welcome");
+    box.appendChild(w);
+    return;
+  }
+
+  messages.forEach((m) => {
+    addBubble(box, m.role === "user" ? "user" : "assistant", m.content, true);
+  });
+  if (thinking) addBubble(box, "thinking", t("thinking"), false);
+  if (lastError) addBubble(box, "error", lastError, false);
+
+  box.scrollTop = box.scrollHeight;
+}
+
+// ===== Sidebar =====
+function openSidebar() {
+  $("sidebar").classList.add("open");
+  $("overlay").classList.remove("hidden");
+}
+
+function closeSidebar() {
+  $("sidebar").classList.remove("open");
+  $("overlay").classList.add("hidden");
+}
+
+// ===== Sending =====
+async function insertMessage(role, content) {
+  const { data, error } = await sb
+    .from("messages")
+    .insert({
+      conversation_id: currentConversationId,
+      user_id: currentUser.id,
+      role,
+      content
+    })
+    .select("id,role,content,created_at")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+async function sendMessage() {
+  if (isSending || !sb || !currentUser) return;
+
+  const input = $("message");
+  const text = input.value.trim();
+  if (!text) return;
+
+  isSending = true;
+  $("send-btn").disabled = true;
+  lastError = "";
+
+  try {
+    // 1) បង្កើតការសន្ទនាប្រសិនបើមិនទាន់មាន
+    if (!currentConversationId) {
+      const title = text.length > 40 ? text.slice(0, 40) + "…" : text;
+      const { data, error } = await sb
+        .from("conversations")
+        .insert({ user_id: currentUser.id, title })
+        .select("id,title,updated_at")
+        .single();
+      if (error) throw error;
+      currentConversationId = data.id;
+      conversations.unshift(data);
+      renderConversationList();
+    }
+
+    // 2) រក្សាទុកសារអ្នកប្រើ
+    const userMsg = await insertMessage("user", text);
+    messages.push(userMsg);
+    input.value = "";
+    input.style.height = "auto";
+    thinking = true;
+    renderMessages();
+
+    // 3) ហៅ AI តាម Netlify Function
+    const { data: sessionData } = await sb.auth.getSession();
+    const token = sessionData && sessionData.session
+      ? sessionData.session.access_token
+      : "";
+
+    const history = messages.slice(-20).map((m) => ({
+      role: m.role,
+      content: m.content
+    }));
+
+    const res = await fetch("/.netlify/functions/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token
+      },
+      body: JSON.stringify({ messages: history, language: currentLang })
+    });
+
+    const result = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      const err = new Error(result.error || "HTTP " + res.status);
+      err.status = res.status;
+      throw err;
+    }
+
+    // 4) រក្សាទុកចម្លើយ AI
+    const aiMsg = await insertMessage("assistant", result.reply);
+    messages.push(aiMsg);
+
+    // 5) អាប់ដេតលំដាប់ការសន្ទនា
+    try {
+      await sb
+        .from("conversations")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", currentConversationId);
+      await loadConversations();
+    } catch (e) {
+      console.error("update conversation error:", e);
+    }
+  } catch (error) {
+    console.error("sendMessage error:", error);
+    if (error.status === 429) {
+      lastError = t("errorRate");
+    } else {
+      lastError = t("errorGeneric") + "\n(" + (error.message || "") + ")";
+    }
+  } finally {
+    thinking = false;
+    isSending = false;
+    $("send-btn").disabled = false;
+    renderMessages();
+  }
+}
+
+// ===== Init =====
+function init() {
+  let stored = null;
+  try { stored = localStorage.getItem("kk_lang"); } catch (e) { /* ignore */ }
+
+  $("auth-submit").addEventListener("click", handleAuthSubmit);
+  $("auth-password").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") handleAuthSubmit();
+  });
+  $("auth-toggle").addEventListener("click", () => {
+    authMode = authMode === "login" ? "register" : "login";
+    setAuthMessage("");
+    updateAuthUI();
+  });
+
+  $("auth-language").addEventListener("change", (e) => onLanguageChange(e.target.value));
+  $("app-language").addEventListener("change", (e) => onLanguageChange(e.target.value));
+
+  $("new-chat-btn").addEventListener("click", startNewChat);
+  $("logout-btn").addEventListener("click", async () => {
+    try {
+      await sb.auth.signOut();
+    } catch (error) {
+      console.error("signOut error:", error);
+    }
+  });
+
+  $("menu-btn").addEventListener("click", openSidebar);
+  $("close-sidebar").addEventListener("click", closeSidebar);
+  $("overlay").addEventListener("click", closeSidebar);
+
+  $("send-btn").addEventListener("click", sendMessage);
+  $("message").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+  $("message").addEventListener("input", (e) => {
+    const el = e.target;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 150) + "px";
+  });
+
+  applyLanguage(I18N[stored] ? stored : "km");
+
+  sb = typeof initSupabase === "function" ? initSupabase() : null;
+  if (!sb) {
+    setAuthMessage("មិនអាចភ្ជាប់ Supabase បានទេ។ សូម Refresh ទំព័រ។", true);
+    $("auth-submit").disabled = true;
+    return;
+  }
+
+  sb.auth.onAuthStateChange((event, session) => {
+    // ជៀសវាង Deadlock ក្នុង Supabase: ហៅក្រៅ callback
+    setTimeout(() => handleSession(session), 0);
+  });
+
+  sb.auth.getSession().then(({ data }) => handleSession(data.session));
+}
+
+init();
