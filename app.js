@@ -1481,9 +1481,9 @@ async function sendMessage() {
       : "";
 
     // ផ្ញើរូបភាពរបស់សារចុងក្រោយបំផុតត្រឹម 2 សារ (រូបភាពចាស់ពីប្រវត្តិមិនមានទេ)
-    const recentAll = messages.slice(-20);
+    const recentAll = messages.slice(-10);
     const recent = [];
-    let budget = 400000;
+    let budget = 150000;
     for (let i = recentAll.length - 1; i >= 0; i--) {
       const len = plainContent(recentAll[i].content).length;
       if (recent.length && budget - len < 0) break;
@@ -1520,7 +1520,13 @@ async function sendMessage() {
     if (res.ok && isStream && res.body) {
       // Streaming: អក្សរចេញភ្លាមៗពេល Gemini កំពុងសរសេរ
       const replyText = await readReplyStream(res);
-      aiMsg = await insertMessage("assistant", replyText);
+      try {
+        aiMsg = await insertMessage("assistant", replyText);
+      } catch (e) {
+        console.error("save assistant message error:", e);
+        aiMsg = { role: "assistant", content: replyText, created_at: new Date().toISOString() };
+        lastError = t("errorGeneric");
+      }
       messages.push(aiMsg);
     } else {
       // បម្រុង: Function ចាស់ឆ្លើយជា JSON ពេញមួយដង
@@ -1821,21 +1827,29 @@ async function readReplyStream(res) {
     }
   }
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    const lines = buf.split("\n");
-    buf = lines.pop() || "";
-    for (let i = 0; i < lines.length; i++) handleLine(lines[i]);
+  let streamError = null;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split("\n");
+      buf = lines.pop() || "";
+      for (let i = 0; i < lines.length; i++) handleLine(lines[i]);
+    }
+    if (buf) handleLine(buf);
+  } catch (e) {
+    streamError = e;
+    try { reader.cancel(); } catch (_e) { /* ignore */ }
   }
-  if (buf) handleLine(buf);
 
   if (frame) cancelAnimationFrame(frame);
   paint();
   if (window.kkOnStreamEnd) window.kkOnStreamEnd(full);
 
-  if (!full) throw new Error(t("errorGeneric"));
+  if (!full) throw streamError || new Error(t("errorGeneric"));
+  // ចម្លើយមកមិនពេញ: រក្សាអ្វីដែលបានមក ហើយបង្ហាញកំហុសក្រោមវា
+  if (streamError) lastError = t("errorGeneric") + "\n(" + (streamError.message || "") + ")";
   return full;
 }
 
@@ -1929,6 +1943,8 @@ function typeOutReply(msg) {
   let statusEl = null;
   let subEl = null;
   let stopBtn = null;
+  let dbgEl = null;
+  let dbg = {};
 
   function injectStyle() {
     const st = document.createElement("style");
@@ -1964,6 +1980,9 @@ function typeOutReply(msg) {
     subEl = document.createElement("div");
     subEl.id = "voice-sub";
 
+    dbgEl = document.createElement("div");
+    dbgEl.style.cssText = "color:#6c7590;font-size:12px;min-height:16px";
+
     stopBtn = document.createElement("button");
     stopBtn.id = "voice-stop";
     stopBtn.type = "button";
@@ -1980,8 +1999,15 @@ function typeOutReply(msg) {
     overlay.appendChild(orbEl);
     overlay.appendChild(statusEl);
     overlay.appendChild(subEl);
+    overlay.appendChild(dbgEl);
     overlay.appendChild(stopBtn);
     document.body.appendChild(overlay);
+  }
+
+  function showDbg() {
+    if (!dbgEl) return;
+    const f = (v) => (v == null ? "…" : (v / 1000).toFixed(1) + "s");
+    dbgEl.textContent = "សំឡេង→អត្ថបទ " + f(dbg.text) + " · AI ចាប់ផ្តើម " + f(dbg.ai) + " · សំឡេងអាន " + f(dbg.audio);
   }
 
   function setState(s, sub) {
@@ -1999,7 +2025,7 @@ function typeOutReply(msg) {
   let cancelRec = null;
 
   const VOICE_THRESHOLD = 0.015;   // កម្រិតសំឡេងចាប់ផ្តើមនិយាយ
-  const SILENCE_MS = 1000;         // ស្ងាត់ប៉ុណ្ណេះ = និយាយចប់
+  const SILENCE_MS = 650;          // ស្ងាត់ប៉ុណ្ណេះ = និយាយចប់
   const MAX_RECORD_MS = 45000;     // ថតអតិបរមា
   const IDLE_RESTART_MS = 15000;   // មិននិយាយ ត្រូវចាប់ផ្តើមម្តងទៀត
 
@@ -2118,7 +2144,10 @@ function typeOutReply(msg) {
         captured.forEach((c) => { all.set(c, off); off += c.length; });
 
         const b64 = encodeWavBase64(downsample(all, rate, 16000), 16000);
+        const tStop = Date.now();
         const text = await transcribe(b64);
+        dbg = { text: Date.now() - tStop, tText: Date.now(), ai: null, audio: null };
+        showDbg();
         if (!active) return;
         if (text) handleUserSpeech(text);
         else listen();
@@ -2161,6 +2190,7 @@ function typeOutReply(msg) {
   // ===== ផ្ញើទៅ AI (ប្រើ sendMessage ដែលមានស្រាប់) =====
   async function handleUserSpeech(text) {
     setState("thinking", text);
+    const before = messages.length;
     $("message").value = text;
 
     const locale = LOCALES[currentLang] || "en-US";
@@ -2181,13 +2211,15 @@ function typeOutReply(msg) {
     }
     window.kkOnStream = null;
     window.kkOnStreamEnd = null;
+    if (messages.length === before) $("message").value = ""; // មិនបានផ្ញើ: កុំទុកអត្ថបទជាប់
     if (!active) return;
+    const fresh = messages.length > before ? messages[messages.length - 1] : null;
 
     if (p) {
       if (pipe !== p) return; // ត្រូវបានរំលង/បោះបង់
       if (!p.inputDone) {
         // ចម្លើយមិនមែន Streaming ឬមានកំហុស
-        const last = messages[messages.length - 1];
+        const last = fresh;
         if (!p.sawStream && last && last.role === "assistant" && last.content) {
           endStream(last.content);
         } else {
@@ -2198,7 +2230,7 @@ function typeOutReply(msg) {
       return;
     }
 
-    const last = messages[messages.length - 1];
+    const last = fresh;
     if (last && last.role === "assistant" && last.content) {
       speak(last.content);
     } else {
@@ -2336,15 +2368,21 @@ function typeOutReply(msg) {
     const p = pipe;
     if (!p || p.ended || p.inputDone) return;
     p.sawStream = true;
+    if (dbg.ai == null && dbg.tText) { dbg.ai = Date.now() - dbg.tText; showDbg(); }
 
     while (true) {
       const rest = full.slice(p.consumed);
-      const need = p.promises.length === 0 ? 25 : 120; // ប្រយោគដំបូងខ្លី ដើម្បីចាប់ផ្តើមលឿន
-      const re = /[.!?។៕。！？\n]/g;
+      const isFirst = p.promises.length === 0;
+      const need = isFirst ? 8 : 75; // ប្រយោគដំបូងខ្លីបំផុត ដើម្បីចាប់ផ្តើមនិយាយភ្លាម
+      const re = isFirst ? /[.!?។៕。！？,，;；:\n]/g : /[.!?។៕。！？\n]/g;
       let cut = -1;
       let m;
       while ((m = re.exec(rest))) {
         if (m.index + 1 >= need) { cut = m.index + 1; break; }
+      }
+      if (cut < 0 && isFirst && rest.length >= 45) {
+        const sp = rest.lastIndexOf(" ", 45);
+        if (sp >= 15) cut = sp + 1;
       }
       if (cut < 0) return;
 
@@ -2384,6 +2422,7 @@ function typeOutReply(msg) {
           if (pipe !== p || !active) return;
           if (buf) {
             setState("speaking", p.spoke.slice(0, 300));
+            if (dbg.audio == null && dbg.tText) { dbg.audio = Date.now() - dbg.tText; showDbg(); }
             await playBuffer(buf);
           } else {
             subEl.textContent = p.spoke.slice(0, 600);
@@ -2461,7 +2500,7 @@ function typeOutReply(msg) {
       const u = new SpeechSynthesisUtterance(chunks[idx++]);
       u.lang = locale;
       u.voice = voice;
-      u.rate = 1;
+      u.rate = 1.1;
       u.onend = next;
       u.onerror = next;
       window.speechSynthesis.speak(u);
