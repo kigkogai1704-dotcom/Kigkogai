@@ -180,6 +180,10 @@ let isProcessingImage = false;
 const MAX_IMAGES = 3;
 const MAX_IMAGE_SIDE = 1024;
 
+// ===== AI Chat endpoint (Supabase Edge Function, បង្ខំតំបន់អាមេរិក) =====
+const CHAT_URL =
+  "https://swaqizooyufkhxyazymq.supabase.co/functions/v1/bright-worker?forceFunctionRegion=us-east-1";
+
 const $ = (id) => document.getElementById(id);
 
 function t(key) {
@@ -1160,7 +1164,7 @@ async function sendMessage() {
     thinking = true;
     renderMessages();
 
-    // 3) ហៅ AI តាម Netlify Function
+    // 3) ហៅ AI តាម Supabase Edge Function
     const { data: sessionData } = await sb.auth.getSession();
     const token = sessionData && sessionData.session
       ? sessionData.session.access_token
@@ -1180,7 +1184,7 @@ async function sendMessage() {
       history.unshift(item);
     }
 
-    const res = await fetch("/api/chat", {
+    const res = await fetch(CHAT_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1192,7 +1196,7 @@ async function sendMessage() {
     const result = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      const err = new Error(result.error || "HTTP " + res.status);
+      const err = new Error(result.error || result.message || "HTTP " + res.status);
       err.status = res.status;
       throw err;
     }
