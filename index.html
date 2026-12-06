@@ -14,6 +14,17 @@
     .attach-item img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; display: block; }
     .attach-remove { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: #48516d; color: #fff; font-size: 12px; line-height: 22px; }
     #attach-btn { flex: 0 0 auto; }
+
+    /* PDF (Print) */
+    #print-area { display: none; }
+    @media print {
+      html, body { background: #fff !important; height: auto !important; overflow: visible !important; }
+      body > *:not(#print-area) { display: none !important; }
+      #print-area { display: block !important; padding: 16px; font-size: 14px; line-height: 1.7; }
+      #print-area, #print-area * { color: #000 !important; }
+      #print-area pre { white-space: pre-wrap; word-break: break-word; background: #f3f3f3 !important; border: 1px solid #ccc; padding: 8px; border-radius: 6px; }
+      #print-area code { background: #eee !important; }
+    }
   </style>
 </head>
 <body>
