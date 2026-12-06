@@ -28,7 +28,19 @@ const I18N = {
     loading: "កំពុងដំណើរការ...",
     attach: "ភ្ជាប់រូបភាព",
     imageLimit: "អាចភ្ជាប់បានអតិបរមា 3 រូប។",
-    imageError: "មិនអាចអានរូបភាពនេះបានទេ។"
+    imageError: "មិនអាចអានរូបភាពនេះបានទេ។",
+    forgot: "ភ្លេចពាក្យសម្ងាត់?",
+    enterEmail: "សូមវាយអ៊ីមែលរបស់អ្នកជាមុន។",
+    resetSent: "បានផ្ញើតំណកំណត់ពាក្យសម្ងាត់ទៅអ៊ីមែលរបស់អ្នកហើយ។ សូមពិនិត្យអ៊ីមែល។",
+    changePassword: "ប្ដូរពាក្យសម្ងាត់",
+    newPassword: "ពាក្យសម្ងាត់ថ្មី",
+    confirmPassword: "បញ្ជាក់ពាក្យសម្ងាត់ថ្មី",
+    save: "រក្សាទុក",
+    cancel: "បោះបង់",
+    pwMismatch: "ពាក្យសម្ងាត់ទាំងពីរមិនដូចគ្នាទេ។",
+    pwUpdated: "ប្ដូរពាក្យសម្ងាត់ជោគជ័យ។",
+    pasteLimit: "អាច Paste ជាកាតបានអតិបរមា 5។",
+    pasteTooLong: "អត្ថបទវែងពេក ត្រូវកាត់ត្រឹម 100,000 តួអក្សរ។"
   },
   en: {
     loginTitle: "Log in", registerTitle: "Create account",
@@ -50,7 +62,19 @@ const I18N = {
     loading: "Loading...",
     attach: "Attach image",
     imageLimit: "You can attach up to 3 images.",
-    imageError: "Could not read this image."
+    imageError: "Could not read this image.",
+    forgot: "Forgot password?",
+    enterEmail: "Please enter your email first.",
+    resetSent: "A reset link has been sent to your email. Please check your inbox.",
+    changePassword: "Change password",
+    newPassword: "New password",
+    confirmPassword: "Confirm new password",
+    save: "Save",
+    cancel: "Cancel",
+    pwMismatch: "The two passwords do not match.",
+    pwUpdated: "Password updated successfully.",
+    pasteLimit: "You can paste up to 5 text cards.",
+    pasteTooLong: "Text is too long and was cut to 100,000 characters."
   },
   zh: {
     loginTitle: "登录", registerTitle: "创建账号",
@@ -72,7 +96,19 @@ const I18N = {
     loading: "加载中...",
     attach: "添加图片",
     imageLimit: "最多可添加 3 张图片。",
-    imageError: "无法读取此图片。"
+    imageError: "无法读取此图片。",
+    forgot: "忘记密码？",
+    enterEmail: "请先输入邮箱。",
+    resetSent: "重置链接已发送到你的邮箱，请查收。",
+    changePassword: "修改密码",
+    newPassword: "新密码",
+    confirmPassword: "确认新密码",
+    save: "保存",
+    cancel: "取消",
+    pwMismatch: "两次输入的密码不一致。",
+    pwUpdated: "密码已更新。",
+    pasteLimit: "最多可粘贴 5 个文本卡片。",
+    pasteTooLong: "文本过长，已截断为 100,000 个字符。"
   },
   ja: {
     loginTitle: "ログイン", registerTitle: "アカウント作成",
@@ -94,7 +130,19 @@ const I18N = {
     loading: "読み込み中...",
     attach: "画像を添付",
     imageLimit: "画像は最大3枚まで添付できます。",
-    imageError: "この画像を読み込めません。"
+    imageError: "この画像を読み込めません。",
+    forgot: "パスワードをお忘れですか？",
+    enterEmail: "先にメールを入力してください。",
+    resetSent: "リセット用リンクをメールに送信しました。受信箱をご確認ください。",
+    changePassword: "パスワードを変更",
+    newPassword: "新しいパスワード",
+    confirmPassword: "新しいパスワード（確認）",
+    save: "保存",
+    cancel: "キャンセル",
+    pwMismatch: "パスワードが一致しません。",
+    pwUpdated: "パスワードを更新しました。",
+    pasteLimit: "貼り付けカードは最大5つまでです。",
+    pasteTooLong: "テキストが長すぎるため10万文字に切り詰めました。"
   },
   ko: {
     loginTitle: "로그인", registerTitle: "계정 만들기",
@@ -116,7 +164,19 @@ const I18N = {
     loading: "로딩 중...",
     attach: "이미지 첨부",
     imageLimit: "이미지는 최대 3장까지 첨부할 수 있습니다.",
-    imageError: "이미지를 읽을 수 없습니다."
+    imageError: "이미지를 읽을 수 없습니다.",
+    forgot: "비밀번호를 잊으셨나요?",
+    enterEmail: "먼저 이메일을 입력하세요.",
+    resetSent: "재설정 링크를 이메일로 보냈습니다. 받은편지함을 확인하세요.",
+    changePassword: "비밀번호 변경",
+    newPassword: "새 비밀번호",
+    confirmPassword: "새 비밀번호 확인",
+    save: "저장",
+    cancel: "취소",
+    pwMismatch: "두 비밀번호가 일치하지 않습니다.",
+    pwUpdated: "비밀번호가 변경되었습니다.",
+    pasteLimit: "붙여넣기 카드는 최대 5개까지 가능합니다.",
+    pasteTooLong: "텍스트가 너무 길어 100,000자로 잘렸습니다."
   },
   th: {
     loginTitle: "เข้าสู่ระบบ", registerTitle: "สร้างบัญชี",
@@ -138,7 +198,19 @@ const I18N = {
     loading: "กำลังโหลด...",
     attach: "แนบรูปภาพ",
     imageLimit: "แนบรูปได้สูงสุด 3 รูป",
-    imageError: "ไม่สามารถอ่านรูปภาพนี้ได้"
+    imageError: "ไม่สามารถอ่านรูปภาพนี้ได้",
+    forgot: "ลืมรหัสผ่าน?",
+    enterEmail: "กรุณากรอกอีเมลก่อน",
+    resetSent: "ส่งลิงก์รีเซ็ตไปที่อีเมลของคุณแล้ว โปรดตรวจสอบกล่องจดหมาย",
+    changePassword: "เปลี่ยนรหัสผ่าน",
+    newPassword: "รหัสผ่านใหม่",
+    confirmPassword: "ยืนยันรหัสผ่านใหม่",
+    save: "บันทึก",
+    cancel: "ยกเลิก",
+    pwMismatch: "รหัสผ่านทั้งสองไม่ตรงกัน",
+    pwUpdated: "เปลี่ยนรหัสผ่านสำเร็จ",
+    pasteLimit: "วางเป็นการ์ดได้สูงสุด 5 ใบ",
+    pasteTooLong: "ข้อความยาวเกินไป ถูกตัดเหลือ 100,000 ตัวอักษร"
   },
   fr: {
     loginTitle: "Connexion", registerTitle: "Créer un compte",
@@ -160,7 +232,19 @@ const I18N = {
     loading: "Chargement...",
     attach: "Joindre une image",
     imageLimit: "Vous pouvez joindre jusqu'à 3 images.",
-    imageError: "Impossible de lire cette image."
+    imageError: "Impossible de lire cette image.",
+    forgot: "Mot de passe oublié ?",
+    enterEmail: "Saisissez d'abord votre e-mail.",
+    resetSent: "Un lien de réinitialisation a été envoyé à votre e-mail. Vérifiez votre boîte de réception.",
+    changePassword: "Changer le mot de passe",
+    newPassword: "Nouveau mot de passe",
+    confirmPassword: "Confirmer le nouveau mot de passe",
+    save: "Enregistrer",
+    cancel: "Annuler",
+    pwMismatch: "Les deux mots de passe ne correspondent pas.",
+    pwUpdated: "Mot de passe mis à jour.",
+    pasteLimit: "Vous pouvez coller jusqu'à 5 cartes de texte.",
+    pasteTooLong: "Texte trop long, coupé à 100 000 caractères."
   }
 };
 
@@ -177,8 +261,13 @@ let authMode = "login";
 let currentLang = "km";
 let pendingImages = [];
 let isProcessingImage = false;
+let pendingTexts = [];
 const MAX_IMAGES = 3;
 const MAX_IMAGE_SIDE = 1024;
+const PASTE_MIN_CHARS = 600;
+const PASTE_MIN_LINES = 12;
+const MAX_PASTES = 5;
+const MAX_PASTE_CHARS = 100000;
 
 // ===== AI Chat endpoint (Supabase Edge Function, បង្ខំតំបន់អាមេរិក) =====
 const CHAT_URL =
@@ -245,6 +334,7 @@ function updateAuthUI() {
   $("auth-submit").textContent = isLogin ? t("login") : t("register");
   $("auth-toggle").textContent = isLogin ? t("toRegister") : t("toLogin");
   $("auth-name").classList.toggle("hidden", isLogin);
+  $("auth-forgot").classList.toggle("hidden", !isLogin);
   $("auth-password").autocomplete = isLogin ? "current-password" : "new-password";
 }
 
@@ -325,6 +415,7 @@ function handleSession(session) {
     thinking = false;
     lastError = "";
     pendingImages = [];
+    pendingTexts = [];
     renderAttachPreview();
     renderConversationList();
     renderMessages();
@@ -442,6 +533,7 @@ function startNewChat() {
   thinking = false;
   lastError = "";
   pendingImages = [];
+  pendingTexts = [];
   renderAttachPreview();
   renderMessages();
   renderConversationList();
@@ -1061,10 +1153,10 @@ function renderMessages() {
 
   messages.forEach((m) => {
     const isAssistant = m.role === "assistant";
-    if (!isAssistant && m.images && m.images.length) {
-      addImageBubble(box, m);
+    if (isAssistant) {
+      addBubble(box, "assistant", m.content, true);
     } else {
-      addBubble(box, isAssistant ? "assistant" : "user", m.content, isAssistant);
+      addUserBubble(box, m);
     }
   });
   if (thinking) addBubble(box, "thinking", t("thinking"), false);
@@ -1075,26 +1167,35 @@ function renderMessages() {
 
 // ===== Images =====
 
-// បង្ហាញសាររបស់អ្នកប្រើដែលមានរូបភាព (រូបតូចក្នុងការសន្ទនា)
-function addImageBubble(container, m) {
+// បង្ហាញសាររបស់អ្នកប្រើ (អត្ថបទ + កាតឯកសារ Paste + រូបភាព)
+function addUserBubble(container, m) {
   const div = document.createElement("div");
   div.className = "msg user";
 
-  m.images.forEach((img) => {
-    const el = document.createElement("img");
-    el.src = img.dataUrl;
-    el.alt = "";
-    el.style.display = "block";
-    el.style.maxWidth = "100%";
-    el.style.maxHeight = "240px";
-    el.style.borderRadius = "10px";
-    el.style.marginBottom = "6px";
-    div.appendChild(el);
+  const hasImages = !!(m.images && m.images.length);
+  const parsed = parseUserContent(hasImages ? m.displayText : m.content);
+
+  if (hasImages) {
+    m.images.forEach((img) => {
+      const el = document.createElement("img");
+      el.src = img.dataUrl;
+      el.alt = "";
+      el.style.display = "block";
+      el.style.maxWidth = "100%";
+      el.style.maxHeight = "240px";
+      el.style.borderRadius = "10px";
+      el.style.marginBottom = "6px";
+      div.appendChild(el);
+    });
+  }
+
+  parsed.pastes.forEach((txt) => {
+    div.appendChild(makeTextChip(txt, () => openPastedText(txt)));
   });
 
-  if (m.displayText) {
+  if (parsed.text) {
     const p = document.createElement("p");
-    p.textContent = m.displayText;
+    p.textContent = parsed.text;
     div.appendChild(p);
   }
   container.appendChild(div);
@@ -1147,17 +1248,37 @@ function compressImage(file) {
   });
 }
 
-// រូបភាពដែលបានជ្រើស (រង់ចាំផ្ញើ) បង្ហាញលើប្រអប់វាយ
+// កាតអត្ថបទ Paste និងរូបភាពដែលរង់ចាំផ្ញើ បង្ហាញលើប្រអប់វាយ
 function renderAttachPreview() {
   const box = $("attach-preview");
   if (!box) return;
   box.innerHTML = "";
 
-  if (!pendingImages.length) {
+  if (!pendingImages.length && !pendingTexts.length) {
     box.classList.add("hidden");
     return;
   }
   box.classList.remove("hidden");
+
+  pendingTexts.forEach((txt, index) => {
+    const item = document.createElement("div");
+    item.className = "attach-item";
+
+    const chip = makeTextChip(txt, () => openPastedText(txt));
+
+    const rm = document.createElement("button");
+    rm.type = "button";
+    rm.className = "attach-remove";
+    rm.textContent = "✕";
+    rm.addEventListener("click", () => {
+      pendingTexts.splice(index, 1);
+      renderAttachPreview();
+    });
+
+    item.appendChild(chip);
+    item.appendChild(rm);
+    box.appendChild(item);
+  });
 
   pendingImages.forEach((img, index) => {
     const item = document.createElement("div");
@@ -1252,7 +1373,7 @@ async function sendMessage() {
   const input = $("message");
   const text = input.value.trim();
   if (isProcessingImage) return;
-  if (!text && !pendingImages.length) return;
+  if (!text && !pendingImages.length && !pendingTexts.length) return;
 
   isSending = true;
   $("send-btn").disabled = true;
@@ -1261,7 +1382,8 @@ async function sendMessage() {
   try {
     // 1) បង្កើតការសន្ទនាប្រសិនបើមិនទាន់មាន
     if (!currentConversationId) {
-      const baseTitle = text || "📷";
+      const firstPaste = pendingTexts[0] ? pendingTexts[0].trim().replace(/\s+/g, " ") : "";
+      const baseTitle = text || firstPaste || "📷";
       const title = baseTitle.length > 40 ? baseTitle.slice(0, 40) + "…" : baseTitle;
       const { data, error } = await sb
         .from("conversations")
@@ -1276,11 +1398,13 @@ async function sendMessage() {
 
     // 2) រក្សាទុកសារអ្នកប្រើ
     const images = pendingImages.slice();
-    const userMsg = await insertMessage("user", buildStoredContent(text, images.length));
-    userMsg.displayText = text;
+    const textWithPastes = packUserContent(text, pendingTexts);
+    const userMsg = await insertMessage("user", buildStoredContent(textWithPastes, images.length));
+    userMsg.displayText = textWithPastes;
     userMsg.images = images;
     messages.push(userMsg);
     pendingImages = [];
+    pendingTexts = [];
     renderAttachPreview();
     input.value = "";
     input.style.height = "auto";
@@ -1299,7 +1423,7 @@ async function sendMessage() {
     let imageMessagesLeft = 2;
     for (let i = recent.length - 1; i >= 0; i--) {
       const m = recent[i];
-      const item = { role: m.role, content: m.content };
+      const item = { role: m.role, content: plainContent(m.content) };
       if (m.role === "user" && m.images && m.images.length && imageMessagesLeft > 0) {
         item.images = m.images.map((im) => ({ mime: im.mime, data: im.data }));
         imageMessagesLeft--;
@@ -1353,6 +1477,166 @@ async function sendMessage() {
   }
 }
 
+// ===== Pasted text helpers =====
+const PASTE_RE = /<<KKPASTE>>([\s\S]*?)<<\/KKPASTE>>/g;
+
+function cleanPasted(p) {
+  return String(p).replace(/<<\/?KKPASTE>>/g, "");
+}
+
+// រក្សាទុកអត្ថបទ Paste ក្នុងជួរ content តែមួយ (ដាក់សញ្ញាសម្គាល់ព័ទ្ធជុំវិញ)
+function packUserContent(text, pastes) {
+  let out = text || "";
+  pastes.forEach((p) => {
+    out += "<<KKPASTE>>" + cleanPasted(p) + "<</KKPASTE>>";
+  });
+  return out;
+}
+
+// បំបែកអត្ថបទធម្មតា និងកាត Paste សម្រាប់បង្ហាញ
+function parseUserContent(content) {
+  const pastes = [];
+  const text = String(content || "")
+    .replace(PASTE_RE, (m, p) => { pastes.push(p); return ""; })
+    .trim();
+  return { text, pastes };
+}
+
+// អត្ថបទពេញដែលផ្ញើទៅ AI (ដោះសញ្ញាសម្គាល់ចេញ)
+function plainContent(content) {
+  const s = String(content || "");
+  if (s.indexOf("<<KKPASTE>>") === -1) return s;
+  return s
+    .replace(PASTE_RE, (m, p) => "\n\n----- Pasted text -----\n" + p + "\n----- End of pasted text -----\n\n")
+    .trim();
+}
+
+// កាតអត្ថបទ Paste (ដូច Claude)
+function makeTextChip(text, onClick) {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.className = "text-chip";
+
+  const pill = document.createElement("div");
+  pill.className = "pill";
+  pill.textContent = "PASTED";
+
+  const preview = document.createElement("div");
+  preview.className = "preview";
+  preview.textContent = String(text).trim().slice(0, 160);
+
+  chip.appendChild(pill);
+  chip.appendChild(preview);
+  chip.addEventListener("click", onClick);
+  return chip;
+}
+
+function openPastedText(txt) {
+  openFileSheet({ name: "pasted.txt", lang: "text", code: txt }, []);
+}
+
+function handlePaste(e) {
+  const cd = e.clipboardData;
+  if (!cd) return;
+  const text = cd.getData("text/plain");
+  if (!text) return;
+
+  const lines = text.split("\n").length;
+  if (text.length < PASTE_MIN_CHARS && lines < PASTE_MIN_LINES) return;
+
+  e.preventDefault();
+  if (pendingTexts.length >= MAX_PASTES) {
+    alert(t("pasteLimit"));
+    return;
+  }
+
+  let p = cleanPasted(text);
+  if (p.length > MAX_PASTE_CHARS) {
+    p = p.slice(0, MAX_PASTE_CHARS);
+    alert(t("pasteTooLong"));
+  }
+  pendingTexts.push(p);
+  renderAttachPreview();
+}
+// ===== end pasted helpers =====
+
+// ===== Forgot / Change password =====
+async function handleForgot() {
+  if (!sb) return;
+  const email = $("auth-email").value.trim();
+  if (!email) {
+    setAuthMessage(t("enterEmail"), true);
+    return;
+  }
+
+  const btn = $("auth-forgot");
+  btn.disabled = true;
+  try {
+    const { error } = await sb.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin + "/"
+    });
+    if (error) throw error;
+    setAuthMessage(t("resetSent"), false);
+  } catch (error) {
+    console.error("resetPassword error:", error);
+    setAuthMessage(error.message || t("errorGeneric"), true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function setPwMessage(text, isError) {
+  const el = $("pw-message");
+  el.textContent = text || "";
+  el.className = isError ? "msg-error" : "msg-info";
+}
+
+function openPwModal() {
+  closeSidebar();
+  $("pw-new").value = "";
+  $("pw-confirm").value = "";
+  setPwMessage("");
+  $("pw-save").disabled = false;
+  $("pw-modal").classList.remove("hidden");
+  $("pw-new").focus();
+}
+
+function closePwModal() {
+  $("pw-modal").classList.add("hidden");
+  $("pw-new").value = "";
+  $("pw-confirm").value = "";
+  setPwMessage("");
+}
+
+async function savePassword() {
+  if (!sb) return;
+  const p1 = $("pw-new").value;
+  const p2 = $("pw-confirm").value;
+
+  if (p1.length < 6) {
+    setPwMessage(t("passwordShort"), true);
+    return;
+  }
+  if (p1 !== p2) {
+    setPwMessage(t("pwMismatch"), true);
+    return;
+  }
+
+  const btn = $("pw-save");
+  btn.disabled = true;
+  setPwMessage(t("loading"), false);
+  try {
+    const { error } = await sb.auth.updateUser({ password: p1 });
+    if (error) throw error;
+    setPwMessage(t("pwUpdated"), false);
+    setTimeout(closePwModal, 1200);
+  } catch (error) {
+    console.error("updateUser error:", error);
+    setPwMessage(error.message || t("errorGeneric"), true);
+    btn.disabled = false;
+  }
+}
+
 // ===== Init =====
 function init() {
   let stored = null;
@@ -1403,6 +1687,15 @@ function init() {
     el.style.height = Math.min(el.scrollHeight, 150) + "px";
   });
 
+  $("auth-forgot").addEventListener("click", handleForgot);
+  $("change-pw-btn").addEventListener("click", openPwModal);
+  $("pw-save").addEventListener("click", savePassword);
+  $("pw-cancel").addEventListener("click", closePwModal);
+  $("pw-confirm").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") savePassword();
+  });
+  $("message").addEventListener("paste", handlePaste);
+
   applyLanguage(I18N[stored] ? stored : "km");
 
   sb = typeof initSupabase === "function" ? initSupabase() : null;
@@ -1414,7 +1707,11 @@ function init() {
 
   sb.auth.onAuthStateChange((event, session) => {
     // ជៀសវាង Deadlock ក្នុង Supabase: ហៅក្រៅ callback
-    setTimeout(() => handleSession(session), 0);
+    setTimeout(() => {
+      handleSession(session);
+      // ចុចតំណកំណត់ពាក្យសម្ងាត់ពីអ៊ីមែល → បើកប្រអប់ដាក់ពាក្យសម្ងាត់ថ្មី
+      if (event === "PASSWORD_RECOVERY") openPwModal();
+    }, 0);
   });
 
   sb.auth.getSession().then(({ data }) => handleSession(data.session));
