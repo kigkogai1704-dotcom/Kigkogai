@@ -1,6 +1,6 @@
 "use strict";
 
-// KigKong AI — Main app (Auth + Chat + History + Languages + Formatting + Images)
+// KigKong AI — Main app (Auth + Chat + History + Languages + Formatting + Images + Files)
 
 const LANG_NAMES = {
   km: "Khmer", en: "English", zh: "Chinese",
@@ -534,62 +534,384 @@ function renderTextBlock(container, text) {
   flushPara();
 }
 
-// ប្លុកកូដ ``` ... ``` មានប៊ូតុង Copy
-function renderCodeBlock(container, rawCode) {
-  const code = rawCode.replace(/^[^\n]*\n/, "").replace(/\n$/, "");
+// ===== ប្លុកកូដ + ឯកសារ: Copy / Download / Preview / ZIP / PDF =====
 
+const DEFAULT_FILE_NAMES = {
+  html: "index.html", css: "style.css", javascript: "script.js", js: "script.js",
+  typescript: "script.ts", ts: "script.ts", json: "data.json", python: "main.py",
+  py: "main.py", markdown: "README.md", md: "README.md", svg: "image.svg",
+  xml: "data.xml", sql: "query.sql", bash: "script.sh", sh: "script.sh",
+  java: "Main.java", c: "main.c", cpp: "main.cpp", php: "index.php",
+  csv: "data.csv", yaml: "data.yaml", yml: "data.yml", text: "file.txt", txt: "file.txt"
+};
+
+function cleanFileName(name) {
+  let n = String(name || "").replace(/\\/g, "/");
+  n = n.split("/").filter((p) => p && p !== "." && p !== "..").join("/");
+  n = n.replace(/[^\w.\-\/ ]+/g, "");
+  return n.slice(0, 80);
+}
+
+// អានភាសា + ឈ្មោះឯកសារពីបន្ទាត់ដំបូង (```html index.html) ឬមតិយោបល់ក្នុងកូដ
+function parseCodeBlock(rawPart, index) {
+  const nl = rawPart.indexOf("\n");
+  const info = (nl === -1 ? "" : rawPart.slice(0, nl)).trim();
+  let code = nl === -1 ? rawPart : rawPart.slice(nl + 1);
+  code = code.replace(/\n$/, "");
+
+  const tokens = info.split(/\s+/).filter(Boolean);
+  const lang = (tokens[0] || "").toLowerCase();
+  let name = cleanFileName(
+    tokens.slice(1).join(" ")
+      .replace(/^(?:filename|file|title|name)\s*[:=]\s*/i, "")
+      .replace(/["']/g, "")
+  );
+
+  if (!name) {
+    const m = code.match(/^\s*(?:<!--|\/\/|#|\/\*)\s*file(?:name)?\s*[:=]\s*([^\s>*]+)/i);
+    if (m) name = cleanFileName(m[1]);
+  }
+  if (!name) name = DEFAULT_FILE_NAMES[lang] || "file-" + (index + 1) + ".txt";
+
+  return { lang, name, code };
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+    a.remove();
+  }, 1500);
+}
+
+// ---- ZIP (សរសេរខ្លួនឯង មិនប្រើបណ្ណាល័យខាងក្រៅ) ----
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function buildZip(files) {
+  const enc = new TextEncoder();
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+
+  files.forEach((f) => {
+    const nameBytes = enc.encode(f.name);
+    const data = enc.encode(f.content);
+    const crc = crc32(data);
+
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(4, 20, true);
+    local.setUint16(6, 0x0800, true);
+    local.setUint16(8, 0, true);
+    local.setUint16(10, dosTime, true);
+    local.setUint16(12, dosDate, true);
+    local.setUint32(14, crc, true);
+    local.setUint32(18, data.length, true);
+    local.setUint32(22, data.length, true);
+    local.setUint16(26, nameBytes.length, true);
+    local.setUint16(28, 0, true);
+    chunks.push(new Uint8Array(local.buffer), nameBytes, data);
+
+    const cd = new DataView(new ArrayBuffer(46));
+    cd.setUint32(0, 0x02014b50, true);
+    cd.setUint16(4, 20, true);
+    cd.setUint16(6, 20, true);
+    cd.setUint16(8, 0x0800, true);
+    cd.setUint16(10, 0, true);
+    cd.setUint16(12, dosTime, true);
+    cd.setUint16(14, dosDate, true);
+    cd.setUint32(16, crc, true);
+    cd.setUint32(20, data.length, true);
+    cd.setUint32(24, data.length, true);
+    cd.setUint16(28, nameBytes.length, true);
+    cd.setUint16(30, 0, true);
+    cd.setUint16(32, 0, true);
+    cd.setUint16(34, 0, true);
+    cd.setUint16(36, 0, true);
+    cd.setUint32(38, 0, true);
+    cd.setUint32(42, offset, true);
+    central.push(new Uint8Array(cd.buffer), nameBytes);
+
+    offset += 30 + nameBytes.length + data.length;
+  });
+
+  let centralSize = 0;
+  central.forEach((c) => { centralSize += c.length; });
+
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(4, 0, true);
+  end.setUint16(6, 0, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, centralSize, true);
+  end.setUint32(16, offset, true);
+  end.setUint16(20, 0, true);
+
+  return new Blob([...chunks, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
+}
+
+function uniqueZipFiles(blocks) {
+  const used = new Set();
+  return blocks.map((b) => {
+    let name = b.name;
+    if (used.has(name)) {
+      const dot = name.lastIndexOf(".");
+      const base = dot > 0 ? name.slice(0, dot) : name;
+      const ext = dot > 0 ? name.slice(dot) : "";
+      let i = 2;
+      while (used.has(base + "-" + i + ext)) i++;
+      name = base + "-" + i + ext;
+    }
+    used.add(name);
+    return { name, content: b.code };
+  });
+}
+
+function downloadZip(blocks) {
+  try {
+    downloadBlob(buildZip(uniqueZipFiles(blocks)), "kigkong-files.zip");
+  } catch (error) {
+    console.error("zip error:", error);
+    alert(t("errorGeneric"));
+  }
+}
+
+function downloadSingle(block) {
+  const fileName = block.name.split("/").pop() || "file.txt";
+  downloadBlob(new Blob([block.code], { type: "text/plain;charset=utf-8" }), fileName);
+}
+
+// ---- Preview (iframe សុវត្ថិភាព: មិនអាចចូលដល់ Login/ទិន្នន័យរបស់គេហទំព័រ) ----
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function buildPreviewHtml(block, allBlocks) {
+  if (block.lang === "svg") {
+    return '<!DOCTYPE html><html><body style="margin:0;background:#fff">' + block.code + "</body></html>";
+  }
+  let html = block.code;
+  allBlocks.forEach((b) => {
+    if (b === block) return;
+    const base = escapeRegExp(b.name.split("/").pop());
+    if (b.lang === "css") {
+      const re = new RegExp('<link[^>]+href=["\'](?:\\./)?(?:[\\w\\-\\/]*\\/)?' + base + '["\'][^>]*>', "gi");
+      html = html.replace(re, () => "<style>\n" + b.code + "\n</style>");
+    } else if (b.lang === "javascript" || b.lang === "js") {
+      const re = new RegExp('<script[^>]+src=["\'](?:\\./)?(?:[\\w\\-\\/]*\\/)?' + base + '["\'][^>]*>\\s*<\\/script>', "gi");
+      html = html.replace(re, () => "<script>\n" + b.code + "\n<\/script>");
+    }
+  });
+  return html;
+}
+
+function closePreview() {
+  const old = document.getElementById("preview-overlay");
+  if (old) old.remove();
+}
+
+function openPreview(block, allBlocks) {
+  closePreview();
+
+  const wrap = document.createElement("div");
+  wrap.id = "preview-overlay";
+  wrap.style.position = "fixed";
+  wrap.style.top = "0";
+  wrap.style.left = "0";
+  wrap.style.right = "0";
+  wrap.style.bottom = "0";
+  wrap.style.zIndex = "1000";
+  wrap.style.background = "#101426";
+  wrap.style.display = "flex";
+  wrap.style.flexDirection = "column";
+
+  const bar = document.createElement("div");
+  bar.style.display = "flex";
+  bar.style.alignItems = "center";
+  bar.style.justifyContent = "space-between";
+  bar.style.padding = "10px 12px";
+  bar.style.color = "#fff";
+  bar.style.fontSize = "14px";
+
+  const title = document.createElement("span");
+  title.textContent = block.name;
+
+  const closeBtn = makeSmallButton("✕ Close");
+  closeBtn.addEventListener("click", closePreview);
+
+  bar.appendChild(title);
+  bar.appendChild(closeBtn);
+
+  const frame = document.createElement("iframe");
+  frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals");
+  frame.style.flex = "1";
+  frame.style.width = "100%";
+  frame.style.border = "0";
+  frame.style.background = "#fff";
+  frame.srcdoc = buildPreviewHtml(block, allBlocks);
+
+  wrap.appendChild(bar);
+  wrap.appendChild(frame);
+  document.body.appendChild(wrap);
+}
+
+// ---- PDF តាមរយៈ Print របស់ Browser (អក្សរខ្មែរបង្ហាញត្រឹមត្រូវ) ----
+function printMessage(text) {
+  const old = document.getElementById("print-area");
+  if (old) old.remove();
+
+  const area = document.createElement("div");
+  area.id = "print-area";
+  renderContent(area, text, true);
+  document.body.appendChild(area);
+
+  const cleanup = () => {
+    area.remove();
+    window.removeEventListener("afterprint", cleanup);
+  };
+  window.addEventListener("afterprint", cleanup);
+  setTimeout(() => window.print(), 50);
+}
+
+// ---- ប៊ូតុង ----
+function makeSmallButton(label) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = label;
+  btn.style.background = "#29324b";
+  btn.style.color = "#fff";
+  btn.style.border = "1px solid #48516d";
+  btn.style.borderRadius = "8px";
+  btn.style.padding = "4px 10px";
+  btn.style.fontSize = "12px";
+  return btn;
+}
+
+function renderCodeBlock(container, block, allBlocks, plain) {
   const wrap = document.createElement("div");
   wrap.style.margin = "8px 0";
 
-  const copyBtn = document.createElement("button");
-  copyBtn.textContent = "Copy";
-  copyBtn.style.display = "block";
-  copyBtn.style.marginLeft = "auto";
-  copyBtn.style.marginBottom = "4px";
-  copyBtn.style.background = "#29324b";
-  copyBtn.style.color = "#fff";
-  copyBtn.style.border = "1px solid #48516d";
-  copyBtn.style.borderRadius = "8px";
-  copyBtn.style.padding = "4px 10px";
-  copyBtn.style.fontSize = "12px";
+  if (!plain) {
+    const bar = document.createElement("div");
+    bar.style.display = "flex";
+    bar.style.flexWrap = "wrap";
+    bar.style.alignItems = "center";
+    bar.style.justifyContent = "flex-end";
+    bar.style.gap = "6px";
+    bar.style.marginBottom = "4px";
 
-  copyBtn.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-      copyBtn.textContent = "✓";
-    } catch (error) {
-      console.error("copy error:", error);
-      copyBtn.textContent = "✗";
+    const label = document.createElement("span");
+    label.textContent = block.name;
+    label.style.flex = "1";
+    label.style.fontSize = "12px";
+    label.style.color = "#9aa3bd";
+    label.style.overflow = "hidden";
+    label.style.textOverflow = "ellipsis";
+    bar.appendChild(label);
+
+    const copyBtn = makeSmallButton("Copy");
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(block.code);
+        copyBtn.textContent = "✓";
+      } catch (error) {
+        console.error("copy error:", error);
+        copyBtn.textContent = "✗";
+      }
+      setTimeout(() => { copyBtn.textContent = "Copy"; }, 1500);
+    });
+    bar.appendChild(copyBtn);
+
+    const dlBtn = makeSmallButton("Download");
+    dlBtn.addEventListener("click", () => downloadSingle(block));
+    bar.appendChild(dlBtn);
+
+    if (block.lang === "html" || block.lang === "svg") {
+      const pvBtn = makeSmallButton("Preview");
+      pvBtn.addEventListener("click", () => openPreview(block, allBlocks));
+      bar.appendChild(pvBtn);
     }
-    setTimeout(() => { copyBtn.textContent = "Copy"; }, 1500);
-  });
+
+    wrap.appendChild(bar);
+  }
 
   const pre = document.createElement("pre");
   const codeEl = document.createElement("code");
-  codeEl.textContent = code;
+  codeEl.textContent = block.code;
   pre.appendChild(codeEl);
-
-  wrap.appendChild(copyBtn);
   wrap.appendChild(pre);
   container.appendChild(wrap);
 }
 
-function renderContent(container, text) {
+function renderContent(container, text, plain) {
   const parts = String(text).split("```");
+  const blocks = [];
+  parts.forEach((part, i) => {
+    if (i % 2 === 1) blocks.push(parseCodeBlock(part, blocks.length));
+  });
+
+  let bi = 0;
   parts.forEach((part, i) => {
     if (i % 2 === 1) {
-      renderCodeBlock(container, part);
+      renderCodeBlock(container, blocks[bi], blocks, plain);
+      bi++;
     } else if (part.trim()) {
       renderTextBlock(container, part);
     }
   });
+  return blocks;
+}
+
+// ប៊ូតុង PDF និង ZIP ក្រោមចម្លើយ AI
+function addMessageActions(div, text, blocks) {
+  const row = document.createElement("div");
+  row.style.display = "flex";
+  row.style.flexWrap = "wrap";
+  row.style.gap = "8px";
+  row.style.marginTop = "8px";
+
+  const pdfBtn = makeSmallButton("PDF");
+  pdfBtn.addEventListener("click", () => printMessage(text));
+  row.appendChild(pdfBtn);
+
+  if (blocks.length >= 2) {
+    const zipBtn = makeSmallButton("Download ZIP");
+    zipBtn.addEventListener("click", () => downloadZip(blocks));
+    row.appendChild(zipBtn);
+  }
+  div.appendChild(row);
 }
 
 function addBubble(container, className, text, useRichText) {
   const div = document.createElement("div");
   div.className = "msg " + className;
   if (useRichText) {
-    renderContent(div, text);
+    const blocks = renderContent(div, text, false);
+    addMessageActions(div, text, blocks);
   } else {
     const p = document.createElement("p");
     p.textContent = text;
