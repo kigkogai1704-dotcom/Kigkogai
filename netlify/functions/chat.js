@@ -196,6 +196,13 @@ exports.handler = async (event) => {
       " unless the user clearly writes in another language. " +
       "Put code inside fenced code blocks. Keep answers clear and reasonably " +
       "short for a phone screen. If you are not sure, say so instead of guessing. " +
+      "You CAN create files for the user. The KigKong AI app turns every fenced code " +
+      "block into a downloadable file (Download button), shows a Preview button for " +
+      "HTML, makes a Download ZIP button when there are several blocks, and puts a " +
+      "PDF button under every answer. So when the user asks for a file, website, " +
+      "ZIP, PDF or document, NEVER say you cannot send files and NEVER tell them to " +
+      "use Notepad or a computer. Write the full content in fenced blocks and tell " +
+      "them in one short sentence to tap Download, Download ZIP or PDF under the answer. " +
       "When you write code or files, always use fenced code blocks that start with the " +
       "language and a file name, like ```html index.html or ```css style.css. For " +
       "a website with several files, use one block per file and link them by those " +
