@@ -1,0 +1,335 @@
+
+
+<!DOCTYPE html>
+
+<html lang="km">
+
+<head>
+
+  <meta charset="UTF-8">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <meta name="theme-color" content="#101426">
+
+  <title>KigKong AI</title>
+
+  <style>
+
+    * {
+
+      box-sizing: border-box;
+
+      margin: 0;
+
+      padding: 0;
+
+    }
+
+    body {
+
+      font-family: Arial, sans-serif;
+
+      background: #101426;
+
+      color: #ffffff;
+
+      min-height: 100vh;
+
+    }
+
+    header {
+
+      display: flex;
+
+      align-items: center;
+
+      justify-content: space-between;
+
+      padding: 18px;
+
+      border-bottom: 1px solid #293047;
+
+    }
+
+    .logo {
+
+      font-size: 23px;
+
+      font-weight: bold;
+
+      color: #9b8cff;
+
+    }
+
+    .status {
+
+      color: #55d6a0;
+
+      font-size: 13px;
+
+    }
+
+    main {
+
+      max-width: 760px;
+
+      margin: auto;
+
+      padding: 65px 20px 30px;
+
+      text-align: center;
+
+    }
+
+    h1 {
+
+      font-size: clamp(32px, 8vw, 48px);
+
+      margin-bottom: 16px;
+
+    }
+
+    h1 span {
+
+      color: #a493ff;
+
+    }
+
+    .intro {
+
+      color: #aeb5ca;
+
+      line-height: 1.7;
+
+      margin-bottom: 35px;
+
+    }
+
+    .chat-box {
+
+      background: #1b2238;
+
+      border: 1px solid #343d59;
+
+      border-radius: 20px;
+
+      padding: 15px;
+
+      text-align: left;
+
+    }
+
+    textarea {
+
+      width: 100%;
+
+      min-height: 110px;
+
+      resize: vertical;
+
+      border: none;
+
+      outline: none;
+
+      background: transparent;
+
+      color: white;
+
+      font-size: 16px;
+
+      padding: 8px;
+
+    }
+
+    textarea::placeholder {
+
+      color: #8992aa;
+
+    }
+
+    .actions {
+
+      display: flex;
+
+      justify-content: space-between;
+
+      align-items: center;
+
+      gap: 10px;
+
+      flex-wrap: wrap;
+
+      margin-top: 12px;
+
+    }
+
+    select {
+
+      background: #29324b;
+
+      color: white;
+
+      border: 1px solid #48516d;
+
+      padding: 11px;
+
+      border-radius: 10px;
+
+    }
+
+    button {
+
+      background: #8069ff;
+
+      color: white;
+
+      border: none;
+
+      border-radius: 12px;
+
+      padding: 12px 23px;
+
+      font-size: 15px;
+
+      font-weight: bold;
+
+      cursor: pointer;
+
+    }
+
+    button:active {
+
+      transform: scale(.97);
+
+    }
+
+    .notice {
+
+      color: #8790a8;
+
+      font-size: 12px;
+
+      margin-top: 18px;
+
+    }
+
+    footer {
+
+      text-align: center;
+
+      color: #778099;
+
+      padding: 30px 15px;
+
+      font-size: 13px;
+
+    }
+
+  </style>
+
+</head>
+
+<body>
+
+  <header>
+
+    <div class="logo">✦ KigKong AI</div>
+
+    <div class="status">● System Online</div>
+
+  </header>
+
+  <main>
+
+    <h1>សួស្តី! ខ្ញុំជា <span>KigKong AI</span></h1>
+
+    <p class="intro">
+
+      ជំនួយការបញ្ញាសិប្បនិម្មិតរបស់អ្នក។
+
+      សួរសំណួរ សរសេរកូដ និងស្វែងយល់ចំណេះដឹងថ្មីៗ។
+
+    </p>
+
+    <section class="chat-box">
+
+      <textarea
+
+        id="message"
+
+        placeholder="សរសេរសំណួររបស់អ្នកនៅទីនេះ..."
+
+      ></textarea>
+
+      <div class="actions">
+
+        <select id="language">
+
+          <option value="km">ភាសាខ្មែរ</option>
+
+          <option value="en">English</option>
+
+          <option value="zh">中文</option>
+
+          <option value="ja">日本語</option>
+
+          <option value="ko">한국어</option>
+
+          <option value="th">ไทย</option>
+
+          <option value="fr">Français</option>
+
+        </select>
+
+        <button onclick="sendMessage()">ចាប់ផ្ដើម ➜</button>
+
+      </div>
+
+    </section>
+
+    <p class="notice" id="notice">
+
+      KigKong AI — Initial website setup
+
+    </p>
+
+  </main>
+
+  <footer>
+
+    © 2026 KigKong AI. All rights reserved.
+
+  </footer>
+
+  <script>
+
+    function sendMessage() {
+
+      const message = document
+
+        .getElementById("message").value.trim();
+
+      if (!message) {
+
+        alert("សូមសរសេរសំណួរជាមុនសិន។");
+
+        return;
+
+      }
+
+      alert(
+
+        "KigKong AI កំពុងរៀបចំប្រព័ន្ធ AI។\n" +
+
+        "មុខងារ Chat នឹងត្រូវបានភ្ជាប់នៅជំហានបន្ទាប់។"
+
+      );
+
+    }
+
+  </script>
+
+</body>
+
+</html>
