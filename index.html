@@ -8,27 +8,50 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <div class="logo">✦ KigKong AI</div>
-    <div class="status">● System Online</div>
-  </header>
 
-  <main>
-    <h1>សួស្តី! ខ្ញុំជា <span>KigKong AI</span></h1>
+  <!-- ===== Auth screen ===== -->
+  <div id="auth-screen">
+    <div class="auth-card">
+      <div class="logo">✦ KigKong AI</div>
+      <h2 id="auth-title"></h2>
 
-    <p class="intro">
-      ជំនួយការបញ្ញាសិប្បនិម្មិតរបស់អ្នក។
-      សួរសំណួរ សរសេរកូដ និងស្វែងយល់ចំណេះដឹងថ្មីៗ។
-    </p>
+      <input id="auth-name" class="hidden" type="text"
+        autocomplete="name" data-i18n-placeholder="name">
+      <input id="auth-email" type="email"
+        autocomplete="email" data-i18n-placeholder="email">
+      <input id="auth-password" type="password"
+        autocomplete="current-password" data-i18n-placeholder="password">
 
-    <section class="chat-box">
-      <textarea
-        id="message"
-        placeholder="សរសេរសំណួររបស់អ្នកនៅទីនេះ..."
-      ></textarea>
+      <p id="auth-message" class="msg-info"></p>
 
-      <div class="actions">
-        <select id="language">
+      <button id="auth-submit" class="primary-btn"></button>
+      <button id="auth-toggle" class="link-btn"></button>
+
+      <select id="auth-language">
+        <option value="km">ភាសាខ្មែរ</option>
+        <option value="en">English</option>
+        <option value="zh">中文</option>
+        <option value="ja">日本語</option>
+        <option value="ko">한국어</option>
+        <option value="th">ไทย</option>
+        <option value="fr">Français</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- ===== App screen ===== -->
+  <div id="app-screen" class="hidden">
+    <aside id="sidebar">
+      <div class="sidebar-top">
+        <button id="new-chat-btn" class="primary-btn" data-i18n="newChat"></button>
+        <button id="close-sidebar" class="icon-btn">✕</button>
+      </div>
+
+      <div id="conversation-list"></div>
+
+      <div class="sidebar-bottom">
+        <div id="user-label"></div>
+        <select id="app-language">
           <option value="km">ភាសាខ្មែរ</option>
           <option value="en">English</option>
           <option value="zh">中文</option>
@@ -37,19 +60,27 @@
           <option value="th">ไทย</option>
           <option value="fr">Français</option>
         </select>
+        <button id="logout-btn" class="link-btn" data-i18n="logout"></button>
+      </div>
+    </aside>
 
-        <button onclick="sendMessage()">ចាប់ផ្ដើម ➜</button>
+    <div id="overlay" class="hidden"></div>
+
+    <section id="chat-panel">
+      <header class="chat-header">
+        <button id="menu-btn" class="icon-btn">☰</button>
+        <div class="logo">✦ KigKong AI</div>
+      </header>
+
+      <div id="messages"></div>
+
+      <div class="composer">
+        <textarea id="message" rows="1" maxlength="4000"
+          data-i18n-placeholder="placeholder"></textarea>
+        <button id="send-btn" class="primary-btn">➜</button>
       </div>
     </section>
-
-    <p class="notice" id="notice">
-      KigKong AI — Initial website setup
-    </p>
-  </main>
-
-  <footer>
-    © 2026 KigKong AI. All rights reserved.
-  </footer>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="supabase-client.js"></script>
