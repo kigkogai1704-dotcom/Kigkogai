@@ -1909,8 +1909,6 @@ function typeOutReply(msg) {
 // ===== Voice conversation (និយាយជាមួយ AI ដូច Gemini Live) =====
 // ស្តាប់ (SpeechRecognition) → ផ្ញើតាម sendMessage() → អានចម្លើយ (speechSynthesis) → ស្តាប់ម្ដងទៀត
 (function voiceModule() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-
   const LOCALES = {
     km: "km-KH", en: "en-US", zh: "zh-CN", ja: "ja-JP",
     ko: "ko-KR", th: "th-TH", fr: "fr-FR"
@@ -1924,7 +1922,6 @@ function typeOutReply(msg) {
 
   let active = false;
   let state = "idle"; // idle | listening | thinking | speaking
-  let rec = null;
   let overlay = null;
   let orbEl = null;
   let statusEl = null;
@@ -1994,58 +1991,169 @@ function typeOutReply(msg) {
     if (sub !== undefined) subEl.textContent = sub;
   }
 
-  // ===== ស្តាប់ =====
-  function listen() {
-    if (!active) return;
-    let finalText = "";
-    let fatal = false;
+  // ===== ស្តាប់: ថតសំឡេងដោយខ្លួនឯង + Gemini បម្លែងជាអត្ថបទ =====
+  // (មិនពឹងលើ Dictation របស់ទូរស័ព្ទ ដូច្នេះដំណើរការលើ iPhone និងភាសាខ្មែរបាន)
+  let audioCtx = null;
+  let cancelRec = null;
 
+  const VOICE_THRESHOLD = 0.015;   // កម្រិតសំឡេងចាប់ផ្តើមនិយាយ
+  const SILENCE_MS = 1400;         // ស្ងាត់ប៉ុណ្ណេះ = និយាយចប់
+  const MAX_RECORD_MS = 45000;     // ថតអតិបរមា
+  const IDLE_RESTART_MS = 15000;   // មិននិយាយ ត្រូវចាប់ផ្តើមម្តងទៀត
+
+  function downsample(samples, fromRate, toRate) {
+    if (fromRate === toRate) return samples;
+    const ratio = fromRate / toRate;
+    const outLen = Math.floor(samples.length / ratio);
+    const out = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const start = Math.floor(i * ratio);
+      const end = Math.min(samples.length, Math.floor((i + 1) * ratio));
+      let sum = 0;
+      for (let j = start; j < end; j++) sum += samples[j];
+      out[i] = sum / Math.max(1, end - start);
+    }
+    return out;
+  }
+
+  function encodeWavBase64(samples, rate) {
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const v = new DataView(buffer);
+    const wr = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+    wr(0, "RIFF");
+    v.setUint32(4, 36 + samples.length * 2, true);
+    wr(8, "WAVE");
+    wr(12, "fmt ");
+    v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true);
+    v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true);
+    v.setUint16(34, 16, true);
+    wr(36, "data");
+    v.setUint32(40, samples.length * 2, true);
+    for (let i = 0; i < samples.length; i++) {
+      const x = Math.max(-1, Math.min(1, samples[i]));
+      v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+    }
+    const bytes = new Uint8Array(buffer);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+
+  async function transcribe(b64) {
+    const { data } = await sb.auth.getSession();
+    const token = data && data.session ? data.session.access_token : "";
+    const res = await fetch(CHAT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ transcribe: true, audio: b64, mime: "audio/wav", language: currentLang })
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || "HTTP " + res.status);
+    return String(result.text || "").trim();
+  }
+
+  async function listen() {
+    if (!active) return;
+    setState("listening");
+
+    let stream;
     try {
-      rec = new SR();
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true }
+      });
     } catch (e) {
-      alert(t("vNoSupport"));
+      console.error("getUserMedia error:", e);
+      alert(t("vNoMic"));
       stopVoice();
       return;
     }
-
-    rec.lang = LOCALES[currentLang] || "en-US";
-    rec.interimResults = true;
-    rec.continuous = false;
-
-    rec.onresult = (e) => {
-      let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) finalText += r[0].transcript;
-        else interim += r[0].transcript;
-      }
-      subEl.textContent = finalText + interim;
-    };
-
-    rec.onerror = (e) => {
-      if (e.error === "no-speech" || e.error === "aborted") return;
-      fatal = true;
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        alert(t("vNoMic"));
-      } else {
-        alert(t("vMicError") + " (" + e.error + ")");
-      }
-      stopVoice();
-    };
-
-    rec.onend = () => {
-      if (!active || fatal || state !== "listening") return;
-      const text = finalText.trim();
-      if (text) handleUserSpeech(text);
-      else listen(); // មិនមានសំឡេង: ស្តាប់បន្ត
-    };
-
-    setState("listening", "");
-    try {
-      rec.start();
-    } catch (e) {
-      console.error("rec.start error:", e);
+    if (!active) {
+      stream.getTracks().forEach((tr) => tr.stop());
+      return;
     }
+
+    try { if (audioCtx.state === "suspended") await audioCtx.resume(); } catch (e) { /* ignore */ }
+
+    const source = audioCtx.createMediaStreamSource(stream);
+    const proc = audioCtx.createScriptProcessor(4096, 1, 1);
+    const rate = audioCtx.sampleRate;
+
+    let chunks = [];
+    let heard = false;
+    let begin = Date.now();
+    let lastVoice = 0;
+    let done = false;
+
+    function cleanup() {
+      done = true;
+      proc.onaudioprocess = null;
+      try { source.disconnect(); } catch (e) { /* ignore */ }
+      try { proc.disconnect(); } catch (e) { /* ignore */ }
+      stream.getTracks().forEach((tr) => tr.stop());
+      cancelRec = null;
+    }
+
+    async function finish() {
+      if (done) return;
+      const captured = chunks;
+      cleanup();
+      if (!active) return;
+
+      if (!heard) { listen(); return; }
+
+      setState("thinking", "…");
+      try {
+        let total = 0;
+        captured.forEach((c) => { total += c.length; });
+        const all = new Float32Array(total);
+        let off = 0;
+        captured.forEach((c) => { all.set(c, off); off += c.length; });
+
+        const b64 = encodeWavBase64(downsample(all, rate, 16000), 16000);
+        const text = await transcribe(b64);
+        if (!active) return;
+        if (text) handleUserSpeech(text);
+        else listen();
+      } catch (e) {
+        console.error("transcribe error:", e);
+        if (!active) return;
+        subEl.textContent = t("errorGeneric") + " (" + (e.message || "") + ")";
+        setTimeout(listen, 1500);
+      }
+    }
+
+    proc.onaudioprocess = (e) => {
+      if (done) return;
+      const input = e.inputBuffer.getChannelData(0);
+      const copy = new Float32Array(input);
+      let sum = 0;
+      for (let i = 0; i < copy.length; i++) sum += copy[i] * copy[i];
+      const rms = Math.sqrt(sum / copy.length);
+      const now = Date.now();
+
+      if (rms > VOICE_THRESHOLD) {
+        heard = true;
+        lastVoice = now;
+      }
+
+      chunks.push(copy);
+      // មុនចាប់ផ្តើមនិយាយ: រក្សាតែចុងក្រោយបន្តិច
+      if (!heard && chunks.length > 8) chunks.shift();
+
+      if (heard && now - lastVoice > SILENCE_MS) finish();
+      else if (heard && now - begin > MAX_RECORD_MS) finish();
+      else if (!heard && now - begin > IDLE_RESTART_MS) finish();
+    };
+
+    source.connect(proc);
+    proc.connect(audioCtx.destination);
+    cancelRec = cleanup;
   }
 
   // ===== ផ្ញើទៅ AI (ប្រើ sendMessage ដែលមានស្រាប់) =====
@@ -2121,6 +2229,14 @@ function typeOutReply(msg) {
     let idx = 0;
 
     window.speechSynthesis.cancel();
+
+    // គ្មានសំឡេងអានសម្រាប់ភាសានេះ (ឧ. ខ្មែរលើ iPhone): បង្ហាញអត្ថបទ ហើយស្តាប់បន្ត
+    if (!voice) {
+      subEl.textContent = clean.slice(0, 600);
+      listen();
+      return;
+    }
+
     setState("speaking", clean.slice(0, 300));
 
     function next() {
@@ -2142,12 +2258,24 @@ function typeOutReply(msg) {
 
   // ===== Start / Stop =====
   function startVoice() {
-    if (!SR) {
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
       alert(t("vNoSupport"));
       return;
     }
     if (!currentUser || isSending) return;
+
+    // ត្រូវបង្កើត AudioContext ក្នុងពេលចុចប៊ូតុង (ចាំបាច់សម្រាប់ iPhone)
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    } catch (e) {
+      console.error("AudioContext error:", e);
+      alert(t("vNoSupport"));
+      return;
+    }
+
     active = true;
+    subEl.textContent = "";
     overlay.classList.remove("hidden");
     listen();
   }
@@ -2155,7 +2283,7 @@ function typeOutReply(msg) {
   function stopVoice() {
     active = false;
     state = "idle";
-    try { if (rec) { rec.onend = null; rec.abort(); } } catch (e) { /* ignore */ }
+    try { if (cancelRec) cancelRec(); } catch (e) { /* ignore */ }
     try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
     if (overlay) overlay.classList.add("hidden");
   }
