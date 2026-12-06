@@ -45,6 +45,7 @@
       <p id="auth-message" class="msg-info"></p>
 
       <button id="auth-submit" class="primary-btn"></button>
+      <button id="auth-forgot" class="link-btn" type="button" data-i18n="forgot"></button>
       <button id="auth-toggle" class="link-btn"></button>
 
       <select id="auth-language">
@@ -80,6 +81,7 @@
           <option value="th">ไทย</option>
           <option value="fr">Français</option>
         </select>
+        <button id="change-pw-btn" class="link-btn" type="button" data-i18n="changePassword"></button>
         <button id="logout-btn" class="link-btn" data-i18n="logout"></button>
       </div>
     </aside>
@@ -104,6 +106,20 @@
         <button id="send-btn" class="primary-btn">➜</button>
       </div>
     </section>
+  </div>
+
+  <!-- ===== ប្ដូរ / កំណត់ពាក្យសម្ងាត់ថ្មី ===== -->
+  <div id="pw-modal" class="modal hidden">
+    <div class="modal-card">
+      <h3 data-i18n="changePassword"></h3>
+      <input id="pw-new" type="password" autocomplete="new-password"
+        data-i18n-placeholder="newPassword">
+      <input id="pw-confirm" type="password" autocomplete="new-password"
+        data-i18n-placeholder="confirmPassword">
+      <p id="pw-message" class="msg-info"></p>
+      <button id="pw-save" class="primary-btn" type="button" data-i18n="save"></button>
+      <button id="pw-cancel" class="link-btn" type="button" data-i18n="cancel"></button>
+    </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
