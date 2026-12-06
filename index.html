@@ -123,9 +123,14 @@
     </div>
   </div>
 
-  <!-- Supabase ផ្ទុកពី repo ខ្លួនឯង (មិនពឹង CDN) -->
-  <script src="supabase.min.js"></script>
+  <!-- Supabase: ផ្ទុកពី CDN មុន បើមិនបាន ប្រើឯកសារក្នុង repo (supabase_min.js) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script>
+    if (!window.supabase) {
+      document.write('<script src="supabase_min.js"><\/script>');
+    }
+  </script>
   <script src="supabase-client.js"></script>
-  <script src="app.js" defer></script>
+  <script src="app.js"></script>
 </body>
 </html>
