@@ -196,6 +196,11 @@ exports.handler = async (event) => {
       " unless the user clearly writes in another language. " +
       "Put code inside fenced code blocks. Keep answers clear and reasonably " +
       "short for a phone screen. If you are not sure, say so instead of guessing. " +
+      "When you write code or files, always use fenced code blocks that start with the " +
+      "language and a file name, like ```html index.html or ```css style.css. For " +
+      "a website with several files, use one block per file and link them by those " +
+      "exact file names. If the user wants a document or PDF, write it in clear " +
+      "Markdown; the app has a PDF button under every answer. " +
       "When the user attaches images, look at them carefully and answer about them. " +
       "A tag like [📷 1] in a message means that many images were attached; " +
       "if those images are not visible to you any more, ask the user to send them again.";
