@@ -10,7 +10,7 @@ const SUPABASE_KEY =
   "sb_publishable_qroJ7QZZdRO1w27C_i6WQg_ZdKKhI6r";
 
 const AI_PROVIDER = (process.env.AI_PROVIDER || "gemini").toLowerCase();
-const AI_MODEL = process.env.AI_MODEL || "gemini-flash-latest";
+const AI_MODEL = process.env.AI_MODEL || "gemini-3.5-flash-lite";
 
 const LANG_NAMES = {
   km: "Khmer",
@@ -24,6 +24,28 @@ const LANG_NAMES = {
 
 const MAX_MESSAGES = 30;
 const MAX_CHARS = 8000;
+
+// ===== រូបភាព (Vision) =====
+const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp"];
+const MAX_IMAGES_PER_MESSAGE = 3;
+const MAX_IMAGES_TOTAL = 6;
+const MAX_IMAGE_CHARS = 2000000; // base64 characters ក្នុងមួយរូប (~1.5MB)
+const MAX_BODY_CHARS = 5000000; // Netlify កំណត់ប្រហែល 6MB
+
+function cleanImages(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(
+      (img) =>
+        img &&
+        ALLOWED_MIME.includes(img.mime) &&
+        typeof img.data === "string" &&
+        img.data.length > 0 &&
+        img.data.length <= MAX_IMAGE_CHARS &&
+        /^[A-Za-z0-9+/=]+$/.test(img.data)
+    )
+    .slice(0, MAX_IMAGES_PER_MESSAGE);
+}
 
 function json(statusCode, body) {
   return {
@@ -64,10 +86,14 @@ async function callGemini({ systemPrompt, messages }) {
     },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: messages.map((m) => ({
-        role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: m.content }]
-      }))
+      contents: messages.map((m) => {
+        const parts = [];
+        (m.images || []).forEach((img) => {
+          parts.push({ inlineData: { mimeType: img.mime, data: img.data } });
+        });
+        parts.push({ text: m.content });
+        return { role: m.role === "assistant" ? "model" : "user", parts };
+      })
     })
   });
 
@@ -114,6 +140,10 @@ exports.handler = async (event) => {
     const user = await verifyUser(token);
     if (!user || !user.id) return json(401, { error: "Unauthorized" });
 
+    if ((event.body || "").length > MAX_BODY_CHARS) {
+      return json(413, { error: "Request too large" });
+    }
+
     let body;
     try {
       body = JSON.parse(event.body || "{}");
@@ -134,7 +164,20 @@ exports.handler = async (event) => {
           typeof m.content === "string" &&
           m.content.trim()
       )
-      .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_CHARS) }));
+      .map((m) => ({
+        role: m.role,
+        content: m.content.slice(0, MAX_CHARS),
+        images: m.role === "user" ? cleanImages(m.images) : []
+      }));
+
+    // កំណត់ចំនួនរូបភាពសរុប (រក្សារូបថ្មីបំផុត)
+    let imagesLeft = MAX_IMAGES_TOTAL;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].images.length > imagesLeft) {
+        messages[i].images = messages[i].images.slice(0, imagesLeft);
+      }
+      imagesLeft -= messages[i].images.length;
+    }
 
     while (messages.length && messages[0].role !== "user") messages.shift();
 
@@ -152,7 +195,10 @@ exports.handler = async (event) => {
       "Reply in " + LANG_NAMES[language] +
       " unless the user clearly writes in another language. " +
       "Put code inside fenced code blocks. Keep answers clear and reasonably " +
-      "short for a phone screen. If you are not sure, say so instead of guessing.";
+      "short for a phone screen. If you are not sure, say so instead of guessing. " +
+      "When the user attaches images, look at them carefully and answer about them. " +
+      "A tag like [📷 1] in a message means that many images were attached; " +
+      "if those images are not visible to you any more, ask the user to send them again.";
 
     const reply = await provider({ systemPrompt, messages });
     return json(200, { reply });
