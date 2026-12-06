@@ -1970,7 +1970,7 @@ function typeOutReply(msg) {
     // ចុចរង្វង់ពេល AI កំពុងនិយាយ = រំលង ហើយស្តាប់ភ្លាម
     orbEl.addEventListener("click", () => {
       if (state === "speaking") {
-        window.speechSynthesis.cancel();
+        cancelSpeech();
         listen();
       }
     });
@@ -2189,13 +2189,13 @@ function typeOutReply(msg) {
       .trim();
   }
 
-  function splitChunks(text) {
+  function splitChunks(text, max) {
     const parts = text.split(/(?<=[.!?។៕。！？\n])\s*/);
     const chunks = [];
     let cur = "";
     parts.forEach((p) => {
       if (!p) return;
-      if ((cur + p).length > 180 && cur) {
+      if ((cur + p).length > (max || 180) && cur) {
         chunks.push(cur);
         cur = p;
       } else {
@@ -2216,38 +2216,112 @@ function typeOutReply(msg) {
     );
   }
 
+  // ===== សំឡេង AI ពី Gemini TTS (សម្រាប់ភាសាដែលទូរស័ព្ទគ្មានសំឡេងអាន ឧ. ខ្មែរលើ iPhone) =====
+  let currentSource = null;
+  let speakToken = 0;
+
+  function cancelSpeech() {
+    speakToken++;
+    try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    if (currentSource) {
+      try { currentSource.stop(); } catch (e) { /* ignore */ }
+      currentSource = null;
+    }
+  }
+
+  function decodeAudio(arrayBuffer) {
+    return new Promise((resolve, reject) => {
+      audioCtx.decodeAudioData(arrayBuffer, resolve, reject);
+    });
+  }
+
+  async function fetchSpeech(text) {
+    const { data } = await sb.auth.getSession();
+    const token = data && data.session ? data.session.access_token : "";
+    const res = await fetch(CHAT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ tts: true, text, language: currentLang })
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok || !result.audio) throw new Error(result.error || "TTS HTTP " + res.status);
+
+    const bin = atob(result.audio);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return await decodeAudio(bytes.buffer);
+  }
+
+  function playBuffer(buf) {
+    return new Promise((resolve) => {
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioCtx.destination);
+      currentSource = src;
+      src.onended = () => {
+        if (currentSource === src) currentSource = null;
+        resolve();
+      };
+      src.start();
+    });
+  }
+
+  async function speakWithGemini(clean) {
+    const my = ++speakToken;
+    const chunks = splitChunks(clean.slice(0, 1500), 350);
+    setState("speaking", clean.slice(0, 300));
+
+    try {
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      let nextP = fetchSpeech(chunks[0]);
+      for (let i = 0; i < chunks.length; i++) {
+        const buf = await nextP;
+        if (my !== speakToken || !active) return;
+        nextP = i + 1 < chunks.length ? fetchSpeech(chunks[i + 1]) : null;
+        if (nextP) nextP.catch(() => {}); // កុំឱ្យមាន unhandled error មុនដល់វេន
+        await playBuffer(buf);
+        if (my !== speakToken || !active) return;
+      }
+    } catch (e) {
+      console.error("gemini tts error:", e);
+      if (my !== speakToken || !active) return;
+      subEl.textContent = clean.slice(0, 600);
+    }
+    if (my === speakToken && active) listen();
+  }
+
   function speak(text) {
     const clean = cleanForSpeech(text);
-    if (!clean || !window.speechSynthesis) {
+    if (!clean) {
       listen();
       return;
     }
 
     const locale = LOCALES[currentLang] || "en-US";
-    const voice = pickVoice(locale);
-    const chunks = splitChunks(clean);
-    let idx = 0;
+    const voice = window.speechSynthesis ? pickVoice(locale) : null;
 
-    window.speechSynthesis.cancel();
+    cancelSpeech();
 
-    // គ្មានសំឡេងអានសម្រាប់ភាសានេះ (ឧ. ខ្មែរលើ iPhone): បង្ហាញអត្ថបទ ហើយស្តាប់បន្ត
+    // គ្មានសំឡេងអានក្នុងទូរស័ព្ទសម្រាប់ភាសានេះ: ប្រើ Gemini TTS
     if (!voice) {
-      subEl.textContent = clean.slice(0, 600);
-      listen();
+      speakWithGemini(clean);
       return;
     }
 
+    const my = speakToken;
+    const chunks = splitChunks(clean);
+    let idx = 0;
     setState("speaking", clean.slice(0, 300));
 
     function next() {
-      if (!active) return;
+      if (!active || my !== speakToken) return;
       if (idx >= chunks.length) {
         listen();
         return;
       }
       const u = new SpeechSynthesisUtterance(chunks[idx++]);
       u.lang = locale;
-      if (voice) u.voice = voice;
+      u.voice = voice;
       u.rate = 1;
       u.onend = next;
       u.onerror = next;
@@ -2284,7 +2358,7 @@ function typeOutReply(msg) {
     active = false;
     state = "idle";
     try { if (cancelRec) cancelRec(); } catch (e) { /* ignore */ }
-    try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    cancelSpeech();
     if (overlay) overlay.classList.add("hidden");
   }
 
