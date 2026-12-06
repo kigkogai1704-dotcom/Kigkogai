@@ -1,6 +1,6 @@
 "use strict";
 
-// KigKong AI — Main app (Auth + Chat + History + Languages + Formatting + Images + Files + Voice)
+// KigKong AI — Main app (Auth + Chat + History + Languages + Formatting + Images + Files + Voice + Image generation)
 
 const LANG_NAMES = {
   km: "Khmer", en: "English", zh: "Chinese",
@@ -1216,7 +1216,9 @@ function renderMessages() {
   messages.forEach((m) => {
     if (m._typing) return;
     const isAssistant = m.role === "assistant";
-    if (isAssistant) {
+    if (isAssistant && m.genImage) {
+      addGeneratedImage(box, m);
+    } else if (isAssistant) {
       addBubble(box, "assistant", m.content, true);
     } else {
       addUserBubble(box, m);
@@ -2560,6 +2562,156 @@ function typeOutReply(msg) {
 
   // ផ្ទុកបញ្ជីសំឡេងជាមុន (Chrome ផ្ទុកយឺត)
   if (window.speechSynthesis) window.speechSynthesis.getVoices();
+})();
+
+// ===== Image generation (🎨) =====
+// វាយពិពណ៌នារូបក្នុងប្រអប់ រួចចុច 🎨 → AI បង្កើតរូប → មានប៊ូតុង Download
+const IMG_HINT = {
+  km: "សូមវាយពិពណ៌នារូបភាពក្នុងប្រអប់ជាមុន រួចចុច 🎨",
+  en: "Type a description of the picture first, then tap 🎨"
+};
+
+function addGeneratedImage(container, m) {
+  const div = document.createElement("div");
+  div.className = "msg assistant";
+  const g = m.genImage;
+
+  if (g && g.data) {
+    const img = document.createElement("img");
+    img.src = "data:" + g.mime + ";base64," + g.data;
+    img.alt = "";
+    img.style.display = "block";
+    img.style.maxWidth = "100%";
+    img.style.borderRadius = "12px";
+    div.appendChild(img);
+
+    const row = document.createElement("div");
+    row.style.marginTop = "8px";
+    const dl = makeSmallButton("Download");
+    dl.addEventListener("click", () => {
+      try {
+        const bin = atob(g.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const ext = g.mime.indexOf("jpeg") !== -1 ? "jpg" : "png";
+        downloadBlob(new Blob([bytes], { type: g.mime }), "kigkong-image." + ext);
+      } catch (e) {
+        console.error("image download error:", e);
+        alert(t("errorGeneric"));
+      }
+    });
+    row.appendChild(dl);
+    div.appendChild(row);
+  } else {
+    const p = document.createElement("p");
+    p.textContent = m.content;
+    div.appendChild(p);
+  }
+  container.appendChild(div);
+}
+
+async function generateImageFromBox() {
+  if (isSending || !sb || !currentUser) return;
+  const input = $("message");
+  const prompt = input.value.trim();
+  if (!prompt) {
+    alert(IMG_HINT[currentLang] || IMG_HINT.en);
+    return;
+  }
+
+  isSending = true;
+  $("send-btn").disabled = true;
+  lastError = "";
+
+  try {
+    if (!currentConversationId) {
+      const title = "🎨 " + (prompt.length > 36 ? prompt.slice(0, 36) + "…" : prompt);
+      const { data, error } = await sb
+        .from("conversations")
+        .insert({ user_id: currentUser.id, title })
+        .select("id,title,updated_at")
+        .single();
+      if (error) throw error;
+      currentConversationId = data.id;
+      conversations.unshift(data);
+      renderConversationList();
+    }
+
+    const userMsg = await insertMessage("user", "🎨 " + prompt);
+    messages.push(userMsg);
+    input.value = "";
+    input.style.height = "auto";
+    thinking = true;
+    renderMessages();
+
+    const { data: sessionData } = await sb.auth.getSession();
+    const token = sessionData && sessionData.session
+      ? sessionData.session.access_token
+      : "";
+
+    const res = await fetch(CHAT_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token
+      },
+      body: JSON.stringify({ image: true, prompt })
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(result.error || "HTTP " + res.status);
+      err.status = res.status;
+      throw err;
+    }
+    if (!result.data) throw new Error(t("errorGeneric"));
+
+    const marker = "🎨 [" + prompt.slice(0, 200) + "]";
+    let aiMsg;
+    try {
+      aiMsg = await insertMessage("assistant", marker);
+    } catch (e) {
+      console.error("save image message error:", e);
+      aiMsg = { role: "assistant", content: marker, created_at: new Date().toISOString() };
+    }
+    aiMsg.genImage = { mime: result.mime || "image/png", data: result.data };
+    messages.push(aiMsg);
+
+    try {
+      await sb
+        .from("conversations")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", currentConversationId);
+      await loadConversations();
+    } catch (e) {
+      console.error("update conversation error:", e);
+    }
+  } catch (error) {
+    console.error("generateImage error:", error);
+    if (error.status === 429) {
+      lastError = t("errorRate");
+    } else {
+      lastError = t("errorGeneric") + "\n(" + (error.message || "") + ")";
+    }
+  } finally {
+    thinking = false;
+    isSending = false;
+    $("send-btn").disabled = false;
+    renderMessages();
+  }
+}
+
+(function addImageButton() {
+  const composer = document.querySelector(".composer");
+  const sendBtn = $("send-btn");
+  if (!composer || !sendBtn) return;
+  const btn = document.createElement("button");
+  btn.id = "image-btn";
+  btn.className = "icon-btn";
+  btn.type = "button";
+  btn.style.flex = "0 0 auto";
+  btn.textContent = "🎨";
+  btn.addEventListener("click", generateImageFromBox);
+  composer.insertBefore(btn, sendBtn);
 })();
 
 // ===== Init =====
