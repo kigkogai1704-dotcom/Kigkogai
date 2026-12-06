@@ -1508,7 +1508,7 @@ async function sendMessage() {
         "Content-Type": "application/json",
         Authorization: "Bearer " + token
       },
-      body: JSON.stringify({ messages: history, language: currentLang, stream: true })
+      body: JSON.stringify({ messages: history, language: currentLang, stream: true, voice: !!window.kkVoiceMode })
     });
 
     const isStream =
@@ -1816,6 +1816,7 @@ async function readReplyStream(res) {
         box.appendChild(live);
       }
       full += ev.t;
+      if (window.kkOnStream) window.kkOnStream(full);
       schedulePaint();
     }
   }
@@ -1832,6 +1833,7 @@ async function readReplyStream(res) {
 
   if (frame) cancelAnimationFrame(frame);
   paint();
+  if (window.kkOnStreamEnd) window.kkOnStreamEnd(full);
 
   if (!full) throw new Error(t("errorGeneric"));
   return full;
@@ -1997,7 +1999,7 @@ function typeOutReply(msg) {
   let cancelRec = null;
 
   const VOICE_THRESHOLD = 0.015;   // កម្រិតសំឡេងចាប់ផ្តើមនិយាយ
-  const SILENCE_MS = 1400;         // ស្ងាត់ប៉ុណ្ណេះ = និយាយចប់
+  const SILENCE_MS = 1000;         // ស្ងាត់ប៉ុណ្ណេះ = និយាយចប់
   const MAX_RECORD_MS = 45000;     // ថតអតិបរមា
   const IDLE_RESTART_MS = 15000;   // មិននិយាយ ត្រូវចាប់ផ្តើមម្តងទៀត
 
@@ -2161,12 +2163,40 @@ function typeOutReply(msg) {
     setState("thinking", text);
     $("message").value = text;
 
+    const locale = LOCALES[currentLang] || "en-US";
+    const useGemini = !(window.speechSynthesis && pickVoice(locale));
+
+    // Gemini TTS: ចាប់ផ្តើមអានភ្លាមពេលប្រយោគដំបូងមកដល់ (មិនរង់ចាំចម្លើយទាំងមូល)
+    let p = null;
+    if (useGemini) {
+      p = startPipe();
+      window.kkOnStream = feedStream;
+      window.kkOnStreamEnd = endStream;
+    }
+
     try {
       await sendMessage();
     } catch (e) {
       console.error("voice sendMessage error:", e);
     }
+    window.kkOnStream = null;
+    window.kkOnStreamEnd = null;
     if (!active) return;
+
+    if (p) {
+      if (pipe !== p) return; // ត្រូវបានរំលង/បោះបង់
+      if (!p.inputDone) {
+        // ចម្លើយមិនមែន Streaming ឬមានកំហុស
+        const last = messages[messages.length - 1];
+        if (!p.sawStream && last && last.role === "assistant" && last.content) {
+          endStream(last.content);
+        } else {
+          p.inputDone = true;
+        }
+      }
+      runPipe();
+      return;
+    }
 
     const last = messages[messages.length - 1];
     if (last && last.role === "assistant" && last.content) {
@@ -2222,6 +2252,7 @@ function typeOutReply(msg) {
 
   function cancelSpeech() {
     speakToken++;
+    pipe = null;
     try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
     if (currentSource) {
       try { currentSource.stop(); } catch (e) { /* ignore */ }
@@ -2264,6 +2295,114 @@ function typeOutReply(msg) {
       };
       src.start();
     });
+  }
+
+  // ===== Pipeline: អានជាប្រយោគៗ ពេលចម្លើយកំពុង Stream =====
+  let pipe = null;
+
+  function startPipe() {
+    cancelSpeech();
+    pipe = {
+      my: speakToken,
+      consumed: 0,
+      promises: [],
+      inputDone: false,
+      sawStream: false,
+      running: false,
+      ended: false,
+      total: 0,
+      spoke: ""
+    };
+    return pipe;
+  }
+
+  function enqueueSpeech(p, cleaned) {
+    if (!cleaned) return;
+    const room = 1500 - p.total;
+    if (room <= 0) return;
+    if (cleaned.length > room) cleaned = cleaned.slice(0, room);
+    p.total += cleaned.length;
+    p.spoke += (p.spoke ? " " : "") + cleaned;
+    p.promises.push(
+      fetchSpeech(cleaned).catch((e) => {
+        console.error("tts chunk error:", e);
+        return null;
+      })
+    );
+    runPipe();
+  }
+
+  function feedStream(full) {
+    const p = pipe;
+    if (!p || p.ended || p.inputDone) return;
+    p.sawStream = true;
+
+    while (true) {
+      const rest = full.slice(p.consumed);
+      const need = p.promises.length === 0 ? 25 : 120; // ប្រយោគដំបូងខ្លី ដើម្បីចាប់ផ្តើមលឿន
+      const re = /[.!?។៕。！？\n]/g;
+      let cut = -1;
+      let m;
+      while ((m = re.exec(rest))) {
+        if (m.index + 1 >= need) { cut = m.index + 1; break; }
+      }
+      if (cut < 0) return;
+
+      const seg = rest.slice(0, cut);
+      if (((seg.match(/```/g) || []).length % 2) === 1) return; // កូដមិនទាន់បិទ: រង់ចាំ
+      p.consumed += cut;
+      enqueueSpeech(p, cleanForSpeech(seg));
+    }
+  }
+
+  function endStream(full) {
+    const p = pipe;
+    if (!p || p.ended) return;
+    p.sawStream = true;
+    const rest = String(full).slice(p.consumed);
+    p.consumed = String(full).length;
+    enqueueSpeech(p, cleanForSpeech(rest));
+    p.inputDone = true;
+    runPipe();
+  }
+
+  async function runPipe() {
+    const p = pipe;
+    if (!p || p.running || p.ended) return;
+    p.running = true;
+    let i = 0;
+
+    try {
+      if (audioCtx.state === "suspended") {
+        try { await audioCtx.resume(); } catch (e) { /* ignore */ }
+      }
+      while (true) {
+        if (pipe !== p || !active) return;
+        if (i < p.promises.length) {
+          const buf = await p.promises[i];
+          i++;
+          if (pipe !== p || !active) return;
+          if (buf) {
+            setState("speaking", p.spoke.slice(0, 300));
+            await playBuffer(buf);
+          } else {
+            subEl.textContent = p.spoke.slice(0, 600);
+          }
+        } else if (p.inputDone) {
+          break;
+        } else {
+          await new Promise((r) => setTimeout(r, 60));
+        }
+      }
+    } finally {
+      p.running = false;
+    }
+
+    p.ended = true;
+    if (pipe === p && active) {
+      pipe = null;
+      listen();
+    }
   }
 
   async function speakWithGemini(clean) {
@@ -2349,6 +2488,7 @@ function typeOutReply(msg) {
     }
 
     active = true;
+    window.kkVoiceMode = true;
     subEl.textContent = "";
     overlay.classList.remove("hidden");
     listen();
@@ -2356,6 +2496,9 @@ function typeOutReply(msg) {
 
   function stopVoice() {
     active = false;
+    window.kkVoiceMode = false;
+    window.kkOnStream = null;
+    window.kkOnStreamEnd = null;
     state = "idle";
     try { if (cancelRec) cancelRec(); } catch (e) { /* ignore */ }
     cancelSpeech();
