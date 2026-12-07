@@ -3191,7 +3191,20 @@ init();
     try { return localStorage.getItem(FLAG) === "1"; } catch (e) { return false; }
   }
 
+  // ភាសាសៀវភៅ → ភាសា KigKong (ភាសាដែលគ្មានក្នុង KigKong ប្រើ English)
+  const GN_LANG_MAP = { km: "km", en: "en", zh: "zh", ja: "ja", ko: "ko", th: "th", fr: "fr" };
+  function applyBookLanguage(code) {
+    if (!code) return;
+    const lang = GN_LANG_MAP[code] || "en";
+    let last = null;
+    try { last = localStorage.getItem("kk_gn_lang"); } catch (e) { /* ignore */ }
+    if (last === code && currentLang === lang) return;
+    try { localStorage.setItem("kk_gn_lang", code); } catch (e) { /* ignore */ }
+    if (currentLang !== lang) applyLanguage(lang);
+  }
+
   async function onAuth(d) {
+    applyBookLanguage(d.lang);
     if (typeof sb === "undefined" || !sb || busy) return;
 
     // Ghost Novel ចាកចេញ → ចាកចេញពី KigKong ដែរ (តែបើគណនីនេះភ្ជាប់ដោយស្វ័យប្រវត្តិ)
