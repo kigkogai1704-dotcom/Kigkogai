@@ -2429,7 +2429,25 @@ function typeOutReply(msg) {
     const bin = atob(result.audio);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return await decodeAudio(bytes.buffer);
+    // ត្រឡប់ជា Blob URL សម្រាប់ <audio> (ដំណើរការលើ iPhone ជាងកាន់ Web Audio) + bytes សម្រាប់បម្រុង
+    const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+    return { url, bytes };
+  }
+
+  // <audio> មួយដែលត្រូវបានដោះសោរពេលចុចប៊ូតុង 🎙️ (iPhone តម្រូវឱ្យមាន gesture)
+  let sharedAudio = null;
+  const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+
+  function unlockAudio() {
+    try {
+      if (!sharedAudio) {
+        sharedAudio = new Audio();
+        sharedAudio.setAttribute("playsinline", "");
+      }
+      sharedAudio.src = SILENT_WAV;
+      const pr = sharedAudio.play();
+      if (pr && pr.catch) pr.catch(() => {});
+    } catch (e) { /* ignore */ }
   }
 
   // iPhone: បន្ទាប់ពីប្រើមីក្រូ សំឡេងចេញតូច/ទៅត្រចៀកទូរស័ព្ទ ឬត្រូវបិទដោយប៊ូតុងស្ងាត់។
@@ -2440,21 +2458,54 @@ function typeOutReply(msg) {
     } catch (e) { /* ignore */ }
   }
 
-  function playBuffer(buf) {
-    return new Promise((resolve) => {
-      setAudioSession("playback");
+  // បម្រុង: លេងតាម Web Audio ប្រសិនបើ <audio> លេងមិនបាន
+  async function playViaWebAudio(item, finish) {
+    try {
+      if (audioCtx.state !== "running") await audioCtx.resume();
+      const buf = await new Promise((res, rej) => {
+        audioCtx.decodeAudioData(item.bytes.buffer.slice(0), res, rej);
+      });
       const src = audioCtx.createBufferSource();
       src.buffer = buf;
       const gain = audioCtx.createGain();
-      gain.gain.value = 1.6; // បង្កើនកម្រិតសំឡេង AI បន្តិច
+      gain.gain.value = 1.6;
       src.connect(gain);
       gain.connect(audioCtx.destination);
-      currentSource = src;
-      src.onended = () => {
-        if (currentSource === src) currentSource = null;
+      currentSource = { stop() { try { src.stop(); } catch (e) { /* ignore */ } } };
+      src.onended = finish;
+      src.start();
+    } catch (e) {
+      console.error("web audio fallback error:", e);
+      finish();
+    }
+  }
+
+  function playBuffer(item) {
+    return new Promise((resolve) => {
+      setAudioSession("playback");
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        currentSource = null;
+        try { URL.revokeObjectURL(item.url); } catch (e) { /* ignore */ }
         resolve();
       };
-      src.start();
+
+      if (!sharedAudio) unlockAudio();
+      const a = sharedAudio;
+      a.onended = finish;
+      a.onerror = () => { playViaWebAudio(item, finish); };
+      currentSource = { stop() { try { a.pause(); } catch (e) { /* ignore */ } finish(); } };
+      a.src = item.url;
+      a.volume = 1;
+      const pr = a.play();
+      if (pr && pr.catch) {
+        pr.catch((e) => {
+          console.error("audio play error:", e);
+          if (!finished) playViaWebAudio(item, finish);
+        });
+      }
     });
   }
 
@@ -2672,6 +2723,7 @@ function typeOutReply(msg) {
     if (!currentUser || isSending) return;
 
     // ត្រូវបង្កើត AudioContext ក្នុងពេលចុចប៊ូតុង (ចាំបាច់សម្រាប់ iPhone)
+    unlockAudio();
     try {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") audioCtx.resume();
