@@ -318,6 +318,7 @@ let currentLang = "km";
 let pendingImages = [];
 let isProcessingImage = false;
 let pendingTexts = [];
+let webSearchOn = false;
 const MAX_IMAGES = 3;
 const MAX_IMAGE_SIDE = 1024;
 const PASTE_MIN_CHARS = 600;
@@ -608,9 +609,21 @@ function startNewChat() {
 
 // អក្សរដិត **...** និងកូដក្នុងបន្ទាត់ `...`
 function appendInline(parent, text) {
-  const regex = /(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;
+  const regex = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()\[\]]+)/g;
   let last = 0;
   let match;
+
+  function addLink(url, label) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.textContent = label;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.style.color = "#8fb4ff";
+    a.style.textDecoration = "underline";
+    a.style.wordBreak = "break-all";
+    parent.appendChild(a);
+  }
 
   while ((match = regex.exec(text)) !== null) {
     if (match.index > last) {
@@ -621,7 +634,7 @@ function appendInline(parent, text) {
       const strong = document.createElement("strong");
       strong.textContent = token.slice(2, -2);
       parent.appendChild(strong);
-    } else {
+    } else if (token.startsWith("`")) {
       const code = document.createElement("code");
       code.textContent = token.slice(1, -1);
       code.style.background = "#0b0f1e";
@@ -629,6 +642,16 @@ function appendInline(parent, text) {
       code.style.borderRadius = "5px";
       code.style.fontSize = "0.92em";
       parent.appendChild(code);
+    } else if (token.startsWith("[")) {
+      const m = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+      if (m) addLink(m[2], m[1]);
+      else parent.appendChild(document.createTextNode(token));
+    } else {
+      // តំណទទេ: កាត់សញ្ញាវណ្ណយុត្តិនៅចុងចេញ
+      const trail = token.match(/[.,;:!?។៕]+$/);
+      const url = trail ? token.slice(0, token.length - trail[0].length) : token;
+      addLink(url, url);
+      if (trail) parent.appendChild(document.createTextNode(trail[0]));
     }
     last = match.index + token.length;
   }
@@ -1533,7 +1556,7 @@ async function sendMessage() {
         "Content-Type": "application/json",
         Authorization: "Bearer " + token
       },
-      body: JSON.stringify({ messages: history, language: currentLang, stream: true, voice: !!window.kkVoiceMode })
+      body: JSON.stringify({ messages: history, language: currentLang, stream: true, voice: !!window.kkVoiceMode, web: webSearchOn && !window.kkVoiceMode })
     });
 
     const isStream =
@@ -2823,6 +2846,40 @@ async function generateImageFromBox() {
   btn.style.flex = "0 0 auto";
   btn.textContent = "🎨";
   btn.addEventListener("click", generateImageFromBox);
+  composer.insertBefore(btn, sendBtn);
+})();
+
+// ===== Web search toggle (🌐) =====
+(function addWebButton() {
+  const composer = document.querySelector(".composer");
+  const sendBtn = $("send-btn");
+  if (!composer || !sendBtn) return;
+
+  try { webSearchOn = localStorage.getItem("kk_web") === "1"; } catch (e) { /* ignore */ }
+
+  const btn = document.createElement("button");
+  btn.id = "web-btn";
+  btn.className = "icon-btn";
+  btn.type = "button";
+  btn.style.flex = "0 0 auto";
+  btn.textContent = "🌐";
+
+  function paint() {
+    btn.style.background = webSearchOn ? "#2f2a63" : "";
+    btn.style.borderColor = webSearchOn ? "#6b5cff" : "";
+    btn.style.boxShadow = webSearchOn ? "0 0 0 2px rgba(107,92,255,.55)" : "";
+    btn.style.opacity = webSearchOn ? "1" : "0.7";
+    btn.title = webSearchOn ? "Web search: ON" : "Web search: OFF";
+    btn.setAttribute("aria-pressed", webSearchOn ? "true" : "false");
+  }
+
+  btn.addEventListener("click", () => {
+    webSearchOn = !webSearchOn;
+    try { localStorage.setItem("kk_web", webSearchOn ? "1" : "0"); } catch (e) { /* ignore */ }
+    paint();
+  });
+
+  paint();
   composer.insertBefore(btn, sendBtn);
 })();
 
