@@ -2198,8 +2198,10 @@ function typeOutReply(msg) {
 
     let stream;
     try {
+      // AI មិននិយាយពេលកំពុងស្តាប់ ដូច្នេះមិនត្រូវការ echoCancellation (វាធ្វើឱ្យសំឡេង AI តូចលើ iPhone)
+      setAudioSession("play-and-record");
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true }
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
       });
     } catch (e) {
       console.error("getUserMedia error:", e);
@@ -2230,6 +2232,7 @@ function typeOutReply(msg) {
       try { source.disconnect(); } catch (e) { /* ignore */ }
       try { proc.disconnect(); } catch (e) { /* ignore */ }
       stream.getTracks().forEach((tr) => tr.stop());
+      setAudioSession("playback");
       cancelRec = null;
     }
 
@@ -2429,11 +2432,23 @@ function typeOutReply(msg) {
     return await decodeAudio(bytes.buffer);
   }
 
+  // iPhone: បន្ទាប់ពីប្រើមីក្រូ សំឡេងចេញតូច/ទៅត្រចៀកទូរស័ព្ទ ឬត្រូវបិទដោយប៊ូតុងស្ងាត់។
+  // ប្ដូរ Audio Session ទៅ "playback" ពេល AI និយាយ (ឮខ្លាំង តាមបំពង់សំឡេងធំ)
+  function setAudioSession(type) {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = type;
+    } catch (e) { /* ignore */ }
+  }
+
   function playBuffer(buf) {
     return new Promise((resolve) => {
+      setAudioSession("playback");
       const src = audioCtx.createBufferSource();
       src.buffer = buf;
-      src.connect(audioCtx.destination);
+      const gain = audioCtx.createGain();
+      gain.gain.value = 1.6; // បង្កើនកម្រិតសំឡេង AI បន្តិច
+      src.connect(gain);
+      gain.connect(audioCtx.destination);
       currentSource = src;
       src.onended = () => {
         if (currentSource === src) currentSource = null;
