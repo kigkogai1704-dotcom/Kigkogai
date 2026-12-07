@@ -1529,7 +1529,8 @@ async function sendMessage() {
       : "";
 
     // ផ្ញើរូបភាពរបស់សារចុងក្រោយបំផុតត្រឹម 2 សារ (រូបភាពចាស់ពីប្រវត្តិមិនមានទេ)
-    const recentAll = messages.slice(-20);
+    // ពេលនិយាយ: ផ្ញើប្រវត្តិខ្លីជាង ដើម្បីឱ្យ AI ចាប់ផ្តើមឆ្លើយលឿន
+    const recentAll = messages.slice(window.kkVoiceMode ? -6 : -20);
     const recent = [];
     let budget = 400000;
     for (let i = recentAll.length - 1; i >= 0; i--) {
@@ -2015,6 +2016,8 @@ function typeOutReply(msg) {
       "#voice-sub{color:#aeb5ca;font-size:15px;line-height:1.6;max-height:30vh;overflow-y:auto;max-width:520px;white-space:pre-wrap}" +
       "#voice-stop{background:#3a1d28;color:#ffb3b3;border:1px solid #7a3345;border-radius:14px;" +
       "padding:12px 28px;font-size:16px;font-weight:bold}" +
+      ".vbtn{background:#1d2540;color:#dfe5ff;border:1px solid #3a4570;border-radius:12px;" +
+      "padding:10px 16px;font-size:14px}" +
       "@media (prefers-reduced-motion: reduce){#voice-orb{animation:none!important}}";
     document.head.appendChild(st);
   }
@@ -2053,6 +2056,22 @@ function typeOutReply(msg) {
     overlay.appendChild(statusEl);
     overlay.appendChild(subEl);
     overlay.appendChild(dbgEl);
+
+    const muteRow = document.createElement("div");
+    muteRow.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;justify-content:center";
+    aiMuteBtn = document.createElement("button");
+    aiMuteBtn.type = "button";
+    aiMuteBtn.className = "vbtn";
+    aiMuteBtn.addEventListener("click", toggleAiMute);
+    micMuteBtn = document.createElement("button");
+    micMuteBtn.type = "button";
+    micMuteBtn.className = "vbtn";
+    micMuteBtn.addEventListener("click", toggleMicMute);
+    muteRow.appendChild(aiMuteBtn);
+    muteRow.appendChild(micMuteBtn);
+    overlay.appendChild(muteRow);
+    refreshMuteButtons();
+
     overlay.appendChild(stopBtn);
     document.body.appendChild(overlay);
   }
@@ -2078,7 +2097,41 @@ function typeOutReply(msg) {
   let cancelRec = null;
 
   const VOICE_THRESHOLD = 0.015;   // កម្រិតសំឡេងចាប់ផ្តើមនិយាយ
-  const SILENCE_MS = 700;          // ស្ងាត់ប៉ុណ្ណេះ = និយាយចប់
+  const SILENCE_MS = 550;          // ស្ងាត់ប៉ុណ្ណេះ = និយាយចប់ (ខ្លីជាងមុន = ឆ្លើយលឿនជាង)
+
+  // ប៊ូតុងបិទសំឡេង: aiMuted = AI មិនអានចេញសំឡេង (បង្ហាញតែអក្សរ), micMuted = បិទមីក្រូ
+  let aiMuted = false;
+  let micMuted = false;
+  try { aiMuted = localStorage.getItem("kkAiMuted") === "1"; } catch (e) { /* ignore */ }
+  let aiMuteBtn = null;
+  let micMuteBtn = null;
+
+  function refreshMuteButtons() {
+    if (aiMuteBtn) {
+      aiMuteBtn.textContent = aiMuted ? "🔇 សំឡេង AI៖ បិទ" : "🔊 សំឡេង AI៖ បើក";
+      aiMuteBtn.style.opacity = aiMuted ? "0.7" : "1";
+    }
+    if (micMuteBtn) {
+      micMuteBtn.textContent = micMuted ? "🚫 មីក្រូ៖ បិទ" : "🎤 មីក្រូ៖ បើក";
+      micMuteBtn.style.opacity = micMuted ? "0.7" : "1";
+    }
+  }
+
+  function toggleAiMute() {
+    aiMuted = !aiMuted;
+    try { localStorage.setItem("kkAiMuted", aiMuted ? "1" : "0"); } catch (e) { /* ignore */ }
+    if (aiMuted) {
+      // បិទសំឡេងភ្លាមៗ (មិនបោះបង់ចម្លើយ: អក្សរនៅបង្ហាញ)
+      try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+      if (currentSource) { try { currentSource.stop(); } catch (e) { /* ignore */ } }
+    }
+    refreshMuteButtons();
+  }
+
+  function toggleMicMute() {
+    micMuted = !micMuted;
+    refreshMuteButtons();
+  }
   const MAX_RECORD_MS = 45000;     // ថតអតិបរមា
   const IDLE_RESTART_MS = 15000;   // មិននិយាយ ត្រូវចាប់ផ្តើមម្តងទៀត
 
@@ -2220,6 +2273,14 @@ function typeOutReply(msg) {
       for (let i = 0; i < copy.length; i++) sum += copy[i] * copy[i];
       const rms = Math.sqrt(sum / copy.length);
       const now = Date.now();
+
+      // បិទមីក្រូ: មិនថតអ្វីទាំងអស់ (រង់ចាំរហូតដល់បើកវិញ)
+      if (micMuted) {
+        chunks = [];
+        heard = false;
+        begin = now;
+        return;
+      }
 
       if (rms > VOICE_THRESHOLD) {
         heard = true;
@@ -2409,10 +2470,12 @@ function typeOutReply(msg) {
     p.total += cleaned.length;
     p.spoke += (p.spoke ? " " : "") + cleaned;
     p.promises.push(
-      fetchSpeech(cleaned).catch((e) => {
-        console.error("tts chunk error:", e);
-        return null;
-      })
+      aiMuted
+        ? Promise.resolve(null) // បិទសំឡេង AI: មិនហៅ TTS (លឿនជាង ហើយសន្សំ)
+        : fetchSpeech(cleaned).catch((e) => {
+          console.error("tts chunk error:", e);
+          return null;
+        })
     );
     runPipe();
   }
@@ -2426,7 +2489,7 @@ function typeOutReply(msg) {
     while (true) {
       const rest = full.slice(p.consumed);
       const first = p.promises.length === 0;
-      const need = first ? 12 : 60; // ប្រយោគដំបូងខ្លី ដើម្បីចាប់ផ្តើមអានលឿន
+      const need = first ? 8 : 50; // ប្រយោគដំបូងខ្លី ដើម្បីចាប់ផ្តើមអានលឿន
       // ប្រយោគដំបូង: កាត់បានត្រង់ដកឃ្លា/ក្បៀសផង ដើម្បីចាប់ផ្តើមនិយាយឱ្យលឿនបំផុត
       const re = first ? /[.!?។៕。！？\n,，、;；:：\s]/g : /[.!?។៕。！？\n]/g;
       let cut = -1;
@@ -2470,7 +2533,7 @@ function typeOutReply(msg) {
           const buf = await p.promises[i];
           i++;
           if (pipe !== p || !active) return;
-          if (buf) {
+          if (buf && !aiMuted) {
             setState("speaking", p.spoke.slice(0, 300));
             if (dbg.audio == null && dbg.tText) { dbg.audio = Date.now() - dbg.tText; showDbg(); }
             await playBuffer(buf);
@@ -2498,6 +2561,12 @@ function typeOutReply(msg) {
     const my = ++speakToken;
     const chunks = splitChunks(clean.slice(0, 1500), 350);
     setState("speaking", clean.slice(0, 300));
+
+    if (aiMuted) {
+      subEl.textContent = clean.slice(0, 600);
+      listen();
+      return;
+    }
 
     try {
       if (audioCtx.state === "suspended") await audioCtx.resume();
@@ -2530,6 +2599,13 @@ function typeOutReply(msg) {
 
     cancelSpeech();
 
+    // បិទសំឡេង AI: បង្ហាញអក្សរ ហើយស្តាប់បន្តភ្លាម
+    if (aiMuted) {
+      setState("speaking", clean.slice(0, 600));
+      listen();
+      return;
+    }
+
     // គ្មានសំឡេងអានក្នុងទូរស័ព្ទសម្រាប់ភាសានេះ: ប្រើ Gemini TTS
     if (!voice) {
       speakWithGemini(clean);
@@ -2543,7 +2619,7 @@ function typeOutReply(msg) {
 
     function next() {
       if (!active || my !== speakToken) return;
-      if (idx >= chunks.length) {
+      if (idx >= chunks.length || aiMuted) {
         listen();
         return;
       }
