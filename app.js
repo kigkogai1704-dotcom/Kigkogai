@@ -2466,7 +2466,7 @@ function typeOutReply(msg) {
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     // ត្រឡប់ជា Blob URL សម្រាប់ <audio> (ដំណើរការលើ iPhone ជាងកាន់ Web Audio) + bytes សម្រាប់បម្រុង
-    const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+    const url = URL.createObjectURL(new Blob([bytes], { type: result.mime || "audio/wav" }));
     return { url, bytes };
   }
 
