@@ -2078,6 +2078,10 @@ function typeOutReply(msg) {
 
   function showDbg() {
     if (!dbgEl) return;
+    if (aiMuted) {
+      dbgEl.textContent = "🔇 សំឡេង AI បិទ — ចុច «សំឡេង AI» ដើម្បីបើក";
+      return;
+    }
     const f = (v) => (v == null ? "…" : (v / 1000).toFixed(1) + "s");
     dbgEl.textContent = "សំឡេង→អត្ថបទ " + f(dbg.text) + " · AI ចាប់ផ្តើម " + f(dbg.ai) + " · សំឡេងអាន " + f(dbg.audio);
   }
@@ -2540,6 +2544,8 @@ function typeOutReply(msg) {
         ? Promise.resolve(null) // បិទសំឡេង AI: មិនហៅ TTS (លឿនជាង ហើយសន្សំ)
         : fetchSpeech(cleaned).catch((e) => {
           console.error("tts chunk error:", e);
+          // បង្ហាញមូលហេតុលើអេក្រង់ ដើម្បីដឹងថា TTS ខូចដោយសារអ្វី
+          if (dbgEl) dbgEl.textContent = "⚠️ TTS: " + String((e && e.message) || e).slice(0, 160);
           return null;
         })
     );
