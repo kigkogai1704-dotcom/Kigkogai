@@ -2101,7 +2101,7 @@ function typeOutReply(msg) {
   let cancelRec = null;
 
   const VOICE_THRESHOLD = 0.015;   // កម្រិតសំឡេងចាប់ផ្តើមនិយាយ
-  const SILENCE_MS = 550;          // ស្ងាត់ប៉ុណ្ណេះ = និយាយចប់ (ខ្លីជាងមុន = ឆ្លើយលឿនជាង)
+  const SILENCE_MS = 650;          // ស្ងាត់ប៉ុណ្ណេះ = និយាយចប់ (បន្ថែមបន្តិច កុំកាត់ចន្លោះដកដង្ហើម)
 
   // ប៊ូតុងបិទសំឡេង: aiMuted = AI មិនអានចេញសំឡេង (បង្ហាញតែអក្សរ), micMuted = បិទមីក្រូ
   let aiMuted = false;
@@ -2205,7 +2205,8 @@ function typeOutReply(msg) {
       // AI មិននិយាយពេលកំពុងស្តាប់ ដូច្នេះមិនត្រូវការ echoCancellation (វាធ្វើឱ្យសំឡេង AI តូចលើ iPhone)
       setAudioSession("play-and-record");
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+        // autoGainControl ជួយឱ្យសំឡេងតូចត្រូវបានពង្រីក (ស្តាប់បានទោះនិយាយធម្មតា)
+        audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true }
       });
     } catch (e) {
       console.error("getUserMedia error:", e);
@@ -2229,6 +2230,8 @@ function typeOutReply(msg) {
     let begin = Date.now();
     let lastVoice = 0;
     let done = false;
+    let noiseSum = 0;
+    let noiseN = 0;
 
     function cleanup() {
       done = true;
@@ -2255,6 +2258,17 @@ function typeOutReply(msg) {
         const all = new Float32Array(total);
         let off = 0;
         captured.forEach((c) => { all.set(c, off); off += c.length; });
+
+        // ពង្រីកសំឡេងឱ្យឮច្បាស់ (peak normalize, ពង្រីកអតិបរមា 8 ដង) មុនបញ្ជូនទៅ Gemini
+        let peak = 0;
+        for (let i = 0; i < all.length; i++) {
+          const a = Math.abs(all[i]);
+          if (a > peak) peak = a;
+        }
+        if (peak > 0.001 && peak < 0.7) {
+          const g = Math.min(8, 0.8 / peak);
+          for (let i = 0; i < all.length; i++) all[i] *= g;
+        }
 
         const b64 = encodeWavBase64(downsample(all, rate, 16000), 16000);
         const tStop = Date.now();
@@ -2289,7 +2303,16 @@ function typeOutReply(msg) {
         return;
       }
 
-      if (rms > VOICE_THRESHOLD) {
+      // វាស់សំឡេងរំខានជុំវិញ ពីបណ្ដុំដំបូងៗ ដើម្បីកំណត់កម្រិតចាប់សំឡេងដោយស្វ័យប្រវត្តិ
+      if (!heard && noiseN < 5) {
+        noiseSum += rms;
+        noiseN++;
+      }
+      const noise = noiseN ? noiseSum / noiseN : 0.003;
+      const startThr = Math.max(0.006, noise * 2.5);  // ចាប់ផ្តើមនិយាយ (ទាបជាងមុន = ចាប់សំឡេងតូចបាន)
+      const keepThr = Math.max(0.004, noise * 1.5);   // កំពុងនិយាយបន្ត (កុំកាត់ពាក្យពាក់កណ្ដាល)
+
+      if (rms > (heard ? keepThr : startThr)) {
         heard = true;
         lastVoice = now;
       }
