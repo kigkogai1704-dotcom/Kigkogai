@@ -2117,7 +2117,8 @@ function typeOutReply(msg) {
     }
     if (micMuteBtn) {
       micMuteBtn.textContent = micMuted ? "🚫 មីក្រូ៖ បិទ" : "🎤 មីក្រូ៖ បើក";
-      micMuteBtn.style.opacity = micMuted ? "0.7" : "1";
+      micMuteBtn.style.opacity = "1";
+      micMuteBtn.style.background = micMuted ? "#5a1f2b" : "#1d2540"; // ក្រហម = មីក្រូត្រូវបានបិទ
     }
   }
 
@@ -2232,6 +2233,7 @@ function typeOutReply(msg) {
     let done = false;
     let noiseSum = 0;
     let noiseN = 0;
+    let lastMeter = 0;
 
     function cleanup() {
       done = true;
@@ -2303,14 +2305,21 @@ function typeOutReply(msg) {
         return;
       }
 
-      // វាស់សំឡេងរំខានជុំវិញ ពីបណ្ដុំដំបូងៗ ដើម្បីកំណត់កម្រិតចាប់សំឡេងដោយស្វ័យប្រវត្តិ
-      if (!heard && noiseN < 5) {
-        noiseSum += rms;
+      // វាស់សំឡេងរំខានជុំវិញ (យកតម្លៃទាបបំផុតពីបណ្ដុំដំបូងៗ ដូច្នេះប្រសិនបើអ្នកចាប់ផ្តើមនិយាយភ្លាម កម្រិតមិនឡើងខ្ពស់)
+      if (!heard && noiseN < 6) {
+        noiseSum = noiseN === 0 ? rms : Math.min(noiseSum, rms);
         noiseN++;
       }
-      const noise = noiseN ? noiseSum / noiseN : 0.003;
-      const startThr = Math.max(0.006, noise * 2.5);  // ចាប់ផ្តើមនិយាយ (ទាបជាងមុន = ចាប់សំឡេងតូចបាន)
-      const keepThr = Math.max(0.004, noise * 1.5);   // កំពុងនិយាយបន្ត (កុំកាត់ពាក្យពាក់កណ្ដាល)
+      const noise = noiseN ? noiseSum : 0.003;
+      // កម្រិតចាប់ផ្តើមនិយាយ: ទាប (0.004–0.010) ដើម្បីចាប់សំឡេងធម្មតាបាន
+      const startThr = Math.min(0.010, Math.max(0.004, noise * 2));
+      const keepThr = Math.min(0.006, Math.max(0.003, noise * 1.3));
+
+      // បង្ហាញកម្រិតសំឡេងមីក្រូពេលកំពុងស្តាប់ (ជួយមើលថាមីក្រូចាប់បានប៉ុណ្ណា)
+      if (!heard && now - lastMeter > 200 && dbgEl) {
+        lastMeter = now;
+        dbgEl.textContent = "🎤 " + Math.round(rms * 1000) + " / " + Math.round(startThr * 1000);
+      }
 
       if (rms > (heard ? keepThr : startThr)) {
         heard = true;
@@ -2764,6 +2773,8 @@ function typeOutReply(msg) {
 
     active = true;
     window.kkVoiceMode = true;
+    micMuted = false; // បើកមីក្រូជានិច្ចពេលចាប់ផ្តើមនិយាយ
+    refreshMuteButtons();
     warmUp();
     subEl.textContent = "";
     overlay.classList.remove("hidden");
