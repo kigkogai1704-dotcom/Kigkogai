@@ -1444,29 +1444,52 @@ async function sendMessage() {
   $("send-btn").disabled = true;
   lastError = "";
 
-  try {
-    // 1) បង្កើតការសន្ទនាប្រសិនបើមិនទាន់មាន
-    if (!currentConversationId) {
-      const firstPaste = pendingTexts[0] ? pendingTexts[0].trim().replace(/\s+/g, " ") : "";
-      const baseTitle = text || firstPaste || "📷";
-      const title = baseTitle.length > 40 ? baseTitle.slice(0, 40) + "…" : baseTitle;
-      const { data, error } = await sb
-        .from("conversations")
-        .insert({ user_id: currentUser.id, title })
-        .select("id,title,updated_at")
-        .single();
-      if (error) throw error;
-      currentConversationId = data.id;
-      conversations.unshift(data);
-      renderConversationList();
-    }
+  let dbReady = Promise.resolve();
+  let voiceFast = false;
 
-    // 2) រក្សាទុកសារអ្នកប្រើ
+  try {
+    // 1) រៀបចំសារអ្នកប្រើ
+    // ពេលនិយាយជាមួយ AI: ហៅ AI ភ្លាម ហើយរក្សាទុកក្នុង Database នៅផ្ទៃខាងក្រោយ (លឿនជាង)
+    voiceFast = !!window.kkVoiceMode;
     const images = pendingImages.slice();
     const textWithPastes = packUserContent(text, pendingTexts);
-    const userMsg = await insertMessage("user", buildStoredContent(textWithPastes, images.length));
+    const storedContent = buildStoredContent(textWithPastes, images.length);
+    const firstPaste = pendingTexts[0] ? pendingTexts[0].trim().replace(/\s+/g, " ") : "";
+
+    const userMsg = {
+      role: "user",
+      content: storedContent,
+      created_at: new Date().toISOString()
+    };
     userMsg.displayText = textWithPastes;
     userMsg.images = images;
+
+    const persistUser = async () => {
+      if (!currentConversationId) {
+        const baseTitle = text || firstPaste || "📷";
+        const title = baseTitle.length > 40 ? baseTitle.slice(0, 40) + "…" : baseTitle;
+        const { data, error } = await sb
+          .from("conversations")
+          .insert({ user_id: currentUser.id, title })
+          .select("id,title,updated_at")
+          .single();
+        if (error) throw error;
+        currentConversationId = data.id;
+        conversations.unshift(data);
+        renderConversationList();
+      }
+      const saved = await insertMessage("user", storedContent);
+      userMsg.id = saved.id;
+      userMsg.created_at = saved.created_at;
+    };
+
+    // 2) រក្សាទុកសារអ្នកប្រើ
+    if (voiceFast) {
+      dbReady = persistUser();
+      dbReady.catch((e) => console.error("save user message error:", e));
+    } else {
+      await persistUser();
+    }
     messages.push(userMsg);
     pendingImages = [];
     pendingTexts = [];
@@ -1522,6 +1545,7 @@ async function sendMessage() {
     if (res.ok && isStream && res.body) {
       // Streaming: អក្សរចេញភ្លាមៗពេល Gemini កំពុងសរសេរ
       const replyText = await readReplyStream(res);
+      await dbReady.catch(() => {});
       try {
         aiMsg = await insertMessage("assistant", replyText);
       } catch (e) {
@@ -1538,21 +1562,25 @@ async function sendMessage() {
         err.status = res.status;
         throw err;
       }
+      await dbReady.catch(() => {});
       aiMsg = await insertMessage("assistant", result.reply);
       messages.push(aiMsg);
       typing = typeOutReply(aiMsg);
     }
 
-    // 5) អាប់ដេតលំដាប់ការសន្ទនា
-    try {
-      await sb
-        .from("conversations")
-        .update({ updated_at: new Date().toISOString() })
-        .eq("id", currentConversationId);
-      await loadConversations();
-    } catch (e) {
-      console.error("update conversation error:", e);
-    }
+    // 5) អាប់ដេតលំដាប់ការសន្ទនា (ពេលនិយាយ: ធ្វើនៅផ្ទៃខាងក្រោយ មិនរង់ចាំ)
+    const updateConv = (async () => {
+      try {
+        await sb
+          .from("conversations")
+          .update({ updated_at: new Date().toISOString() })
+          .eq("id", currentConversationId);
+        await loadConversations();
+      } catch (e) {
+        console.error("update conversation error:", e);
+      }
+    })();
+    if (!voiceFast) await updateConv;
     await typing;
   } catch (error) {
     console.error("sendMessage error:", error);
@@ -2027,7 +2055,7 @@ function typeOutReply(msg) {
   let cancelRec = null;
 
   const VOICE_THRESHOLD = 0.015;   // កម្រិតសំឡេងចាប់ផ្តើមនិយាយ
-  const SILENCE_MS = 1000;         // ស្ងាត់ប៉ុណ្ណេះ = និយាយចប់
+  const SILENCE_MS = 700;          // ស្ងាត់ប៉ុណ្ណេះ = និយាយចប់
   const MAX_RECORD_MS = 45000;     // ថតអតិបរមា
   const IDLE_RESTART_MS = 15000;   // មិននិយាយ ត្រូវចាប់ផ្តើមម្តងទៀត
 
@@ -2374,8 +2402,10 @@ function typeOutReply(msg) {
 
     while (true) {
       const rest = full.slice(p.consumed);
-      const need = p.promises.length === 0 ? 15 : 100; // ប្រយោគដំបូងខ្លី ដើម្បីចាប់ផ្តើមលឿន
-      const re = /[.!?។៕。！？\n]/g;
+      const first = p.promises.length === 0;
+      const need = first ? 12 : 60; // ប្រយោគដំបូងខ្លី ដើម្បីចាប់ផ្តើមអានលឿន
+      // ប្រយោគដំបូង: កាត់បានត្រង់ដកឃ្លា/ក្បៀសផង ដើម្បីចាប់ផ្តើមនិយាយឱ្យលឿនបំផុត
+      const re = first ? /[.!?។៕。！？\n,，、;；:：\s]/g : /[.!?។៕。！？\n]/g;
       let cut = -1;
       let m;
       while ((m = re.exec(rest))) {
@@ -2505,6 +2535,20 @@ function typeOutReply(msg) {
     next();
   }
 
+  // ដាស់ Function ឱ្យដឹកខ្លួនជាមុន (កុំឱ្យយឺតពេលនិយាយលើកដំបូង)
+  async function warmUp() {
+    try {
+      const { data } = await sb.auth.getSession();
+      const token = data && data.session ? data.session.access_token : "";
+      if (!token) return;
+      fetch(CHAT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ warm: true })
+      }).catch(() => {});
+    } catch (e) { /* ignore */ }
+  }
+
   // ===== Start / Stop =====
   function startVoice() {
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
@@ -2525,6 +2569,7 @@ function typeOutReply(msg) {
 
     active = true;
     window.kkVoiceMode = true;
+    warmUp();
     subEl.textContent = "";
     overlay.classList.remove("hidden");
     listen();
@@ -2571,36 +2616,87 @@ const IMG_HINT = {
   en: "Type a description of the picture first, then tap 🎨"
 };
 
+function svgToDataUrl(svg) {
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+function genImageSrc(g) {
+  return g.svg ? svgToDataUrl(g.svg) : "data:" + g.mime + ";base64," + g.data;
+}
+
+// Download រូបដែលបង្កើត: SVG ឬ PNG
+function downloadGenImage(g, asPng) {
+  try {
+    if (g.svg && !asPng) {
+      downloadBlob(new Blob([g.svg], { type: "image/svg+xml" }), "kigkong-image.svg");
+      return;
+    }
+    if (g.svg && asPng) {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = 1024;
+          canvas.height = 1024;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, 1024, 1024);
+          canvas.toBlob((blob) => {
+            if (blob) downloadBlob(blob, "kigkong-image.png");
+            else alert(t("errorGeneric"));
+          }, "image/png");
+        } catch (e) {
+          console.error("svg to png error:", e);
+          alert(t("errorGeneric"));
+        }
+      };
+      img.onerror = () => alert(t("errorGeneric"));
+      img.src = svgToDataUrl(g.svg);
+      return;
+    }
+    const bin = atob(g.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const ext = g.mime.indexOf("jpeg") !== -1 ? "jpg" : "png";
+    downloadBlob(new Blob([bytes], { type: g.mime }), "kigkong-image." + ext);
+  } catch (e) {
+    console.error("image download error:", e);
+    alert(t("errorGeneric"));
+  }
+}
+
 function addGeneratedImage(container, m) {
   const div = document.createElement("div");
   div.className = "msg assistant";
   const g = m.genImage;
 
-  if (g && g.data) {
+  if (g && (g.svg || g.data)) {
     const img = document.createElement("img");
-    img.src = "data:" + g.mime + ";base64," + g.data;
+    img.src = genImageSrc(g);
     img.alt = "";
     img.style.display = "block";
     img.style.maxWidth = "100%";
     img.style.borderRadius = "12px";
+    if (g.svg) img.style.background = "#ffffff";
     div.appendChild(img);
 
     const row = document.createElement("div");
+    row.style.display = "flex";
+    row.style.flexWrap = "wrap";
+    row.style.gap = "8px";
     row.style.marginTop = "8px";
-    const dl = makeSmallButton("Download");
-    dl.addEventListener("click", () => {
-      try {
-        const bin = atob(g.data);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const ext = g.mime.indexOf("jpeg") !== -1 ? "jpg" : "png";
-        downloadBlob(new Blob([bytes], { type: g.mime }), "kigkong-image." + ext);
-      } catch (e) {
-        console.error("image download error:", e);
-        alert(t("errorGeneric"));
-      }
-    });
-    row.appendChild(dl);
+
+    if (g.svg) {
+      const pngBtn = makeSmallButton("Download PNG");
+      pngBtn.addEventListener("click", () => downloadGenImage(g, true));
+      row.appendChild(pngBtn);
+      const svgBtn = makeSmallButton("Download SVG");
+      svgBtn.addEventListener("click", () => downloadGenImage(g, false));
+      row.appendChild(svgBtn);
+    } else {
+      const dl = makeSmallButton("Download");
+      dl.addEventListener("click", () => downloadGenImage(g, false));
+      row.appendChild(dl);
+    }
     div.appendChild(row);
   } else {
     const p = document.createElement("p");
@@ -2649,21 +2745,37 @@ async function generateImageFromBox() {
       ? sessionData.session.access_token
       : "";
 
-    const res = await fetch(CHAT_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + token
-      },
-      body: JSON.stringify({ image: true, prompt })
-    });
-    const result = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = new Error(result.error || "HTTP " + res.status);
-      err.status = res.status;
-      throw err;
+    const callFn = async (payload) => {
+      const r = await fetch(CHAT_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token
+        },
+        body: JSON.stringify(payload)
+      });
+      const j = await r.json().catch(() => ({}));
+      return { ok: r.ok, status: r.status, body: j };
+    };
+
+    let genImage = null;
+
+    // 1) សាកល្បងម៉ូដែលរូបភាពរបស់ Gemini (ត្រូវការ billing)
+    const first = await callFn({ image: true, prompt });
+    if (first.ok && first.body.data) {
+      genImage = { mime: first.body.mime || "image/png", data: first.body.data };
+    } else {
+      // 2) បម្រុងឥតគិតថ្លៃ: ឱ្យ AI គូររូបជា SVG
+      const second = await callFn({ svg: true, prompt });
+      if (!second.ok || !second.body.svg) {
+        const err = new Error(
+          (second.body && second.body.error) || (first.body && first.body.error) || "HTTP " + second.status
+        );
+        err.status = second.status;
+        throw err;
+      }
+      genImage = { mime: "image/svg+xml", svg: second.body.svg };
     }
-    if (!result.data) throw new Error(t("errorGeneric"));
 
     const marker = "🎨 [" + prompt.slice(0, 200) + "]";
     let aiMsg;
@@ -2673,7 +2785,7 @@ async function generateImageFromBox() {
       console.error("save image message error:", e);
       aiMsg = { role: "assistant", content: marker, created_at: new Date().toISOString() };
     }
-    aiMsg.genImage = { mime: result.mime || "image/png", data: result.data };
+    aiMsg.genImage = genImage;
     messages.push(aiMsg);
 
     try {
